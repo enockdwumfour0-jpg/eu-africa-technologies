@@ -124,9 +124,9 @@ select t.eq('admins were told about the problem payment',
   (select (count(*) >= 3)::int::bigint from public.notifications where title = 'Online payment needs attention'), 1);
 select t.eq('ledger still balances', (select (sum(debit) - sum(credit))::bigint from public.ledger_entries), 0);
 select t.act('b');
-select t.eq('client cannot see online payment rows (commission is private)', t.n('select * from public.online_payments'), 0);
+select t.eq('client cannot see online payment rows (commission is private)', t.n('select id from public.online_payments'), 0);
 select t.back();
 select t.act('acc');
-select t.eq('accountant sees online payment rows', (t.n('select * from public.online_payments') >= 4)::int::bigint, 1);
+select t.eq('accountant sees online payment rows', (t.n('select id from public.online_payments') >= 4)::int::bigint, 1);
 select t.denied('accountant cannot edit online payment rows', $q$ update public.online_payments set status = 'success' $q$);
 select t.back();
