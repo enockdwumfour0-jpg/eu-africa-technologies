@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { Banknote, BarChart3, Briefcase, Handshake, Target, Upload, FileText, FolderKanban, Globe, Inbox, LayoutDashboard, MessageSquare, Settings, Users, UserRound } from 'lucide-react'
+import { ListTodo, Banknote, BarChart3, Briefcase, Handshake, Target, Upload, FileText, FolderKanban, Globe, Inbox, LayoutDashboard, MessageSquare, Settings, Users, UserRound } from 'lucide-react'
 import ProtectedRoute from './auth/ProtectedRoute'
 import { useAuth } from './auth/AuthContext'
 import { homeFor, type Role } from './lib/roles'
@@ -23,6 +23,7 @@ import AdminRequests from './pages/admin/AdminRequests'
 import AdminDocuments from './pages/admin/AdminDocuments'
 import AdminMessages from './pages/admin/AdminMessages'
 import AdminFinance from './pages/admin/AdminFinance'
+import AdminTasks from './pages/admin/AdminTasks'
 import AdminReports from './pages/admin/AdminReports'
 import AdminSettings from './pages/admin/AdminSettings'
 import AdminWebsite from './pages/admin/AdminWebsite'
@@ -42,6 +43,7 @@ const AGENT_NAV: NavItem[] = [
 const ALL: Role[] = ['super_admin', 'admin', 'project_manager', 'accountant', 'support_officer']
 const ADMIN_NAV: (NavItem & { roles: Role[] })[] = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true, roles: ALL },
+  { to: '/admin/tasks', label: 'Tasks', icon: ListTodo, roles: ALL },
   { to: '/admin/clients', label: 'Clients', icon: Users, roles: ['super_admin', 'admin', 'support_officer'] },
   { to: '/admin/agents', label: 'Agents', icon: Handshake, roles: ['super_admin', 'admin', 'accountant'] },
   { to: '/admin/projects', label: 'Projects', icon: FolderKanban, roles: ['super_admin', 'admin', 'project_manager', 'support_officer', 'accountant'] },
@@ -111,6 +113,7 @@ export default function App() {
       <Route element={<ProtectedRoute area="staff" />}>
         <Route path="/admin" element={<AdminShell />}>
           <Route index element={<Only roles={only('/admin')}><AdminOverview /></Only>} />
+          <Route path="tasks" element={<Only roles={only('/admin/tasks')}><AdminTasks /></Only>} />
           <Route path="clients" element={<Only roles={only('/admin/clients')}><AdminClients /></Only>} />
           <Route path="clients/:id" element={<Only roles={only('/admin/clients')}><ClientDetail /></Only>} />
           <Route path="agents" element={<Only roles={only('/admin/agents')}><AdminAgents /></Only>} />

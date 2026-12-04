@@ -1,17 +1,21 @@
-import { Banknote, Briefcase, CheckCircle2, FileClock, Hourglass, Receipt, Rocket, UserCheck, Users } from 'lucide-react'
+import { AlarmClock, ListTodo, Banknote, Briefcase, CheckCircle2, FileClock, Hourglass, Receipt, Rocket, UserCheck, Users } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../auth/AuthContext'
 import { Async, PageHeader, StatCard, ok, useQuery } from '../../components/ui'
-import { ago, ghs, label } from '../../lib/format'
+import { ago, date, ghs, label } from '../../lib/format'
 import { Link } from 'react-router-dom'
+import { isOverdue } from '../../lib/tasks'
 
 const COLORS: Record<string, string> = { planning: '#2563eb', active: '#168447', on_hold: '#F4C430', completed: '#151515', cancelled: '#9ca3af' }
 
 export default function AdminOverview() {
-  const { role } = useAuth()
+  const { role, session } = useAuth()
   const fin = role === 'super_admin' || role === 'admin' || role === 'accountant'
   const ops = role === 'super_admin' || role === 'admin' || role === 'support_officer'
+  const uid = session!.user.id
+  // separate query: the rest of the overview still works if tasks cannot be loaded
+  const tasks = useQuery(async () => ok(await supabase.from('tasks').select('id, title, status, due_date').eq('assignee_id', uid).in('status', ['todo', 'in_progress']).order('due_date', { ascending: true, nullsFirst: false })) as { id: string; title: string; status: string; due_date: string | null }[], [uid])
   const q = useQuery(async () => {
     const [clients, apps, projects, reqs, inv, pay, acts, dep] = await Promise.all([
       ops || fin ? supabase.from('clients').select('id', { count: 'exact', head: true }) : null,
@@ -55,6 +59,12 @@ export default function AdminOverview() {
             {fin && <StatCard label="Payments received" value={ghs(d.received)} icon={<Banknote size={20} />} />}
             {!ops && !fin && <StatCard label="Assigned projects" value={d.active + d.done} icon={<Briefcase size={20} />} />}
           </div>
+          {tasks.data && <section className="card">
+            <h2 className="mb-3 flex items-center gap-2 font-semibold"><ListTodo size={16} />My outstanding tasks ({tasks.data.length})
+              {tasks.data.some(isOverdue) && <span className="flex items-center gap-1 text-sm text-red-700"><AlarmClock size={14} />{tasks.data.filter(isOverdue).length} overdue</span>}
+              <Link to="/admin/tasks" className="ml-auto text-sm text-brand-green hover:underline">View all</Link></h2>
+            {tasks.data.length === 0 ? <p className="py-3 text-center text-sm text-gray-500">Nothing outstanding.</p> : <ul className="divide-y">{tasks.data.slice(0, 5).map((t) => <li key={t.id} className="flex justify-between gap-3 py-2 text-sm"><span className="font-semibold">{t.title}</span><span className={isOverdue(t) ? 'whitespace-nowrap text-red-700' : 'whitespace-nowrap text-gray-500'}>{date(t.due_date)}</span></li>)}</ul>}
+          </section>}
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="card"><h2 className="mb-3 font-semibold">Projects by status</h2>
               {d.byStatus.length === 0 ? <p className="py-10 text-center text-sm text-gray-500">No projects yet.</p> :
