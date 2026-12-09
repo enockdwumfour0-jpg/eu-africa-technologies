@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Download, History, Upload } from 'lucide-react'
+import { Download, History, Trash2, Upload } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../auth/AuthContext'
 import { Async, Badge, EmptyState, Field, Modal, PageHeader, SearchBox, Select, Table, matches, ok, useAction, useFeedback, useQuery } from '../../components/ui'
@@ -14,7 +14,10 @@ export default function AdminDocuments() {
   const q = useQuery(async () => ok(await supabase.from('documents').select('*, projects(title), clients(company_name, profiles(full_name))').order('created_at', { ascending: false })) as unknown as Row[], [])
   const [s, setS] = useState(''); const [st, setSt] = useState('all'); const [dir, setDir] = useState('all')
   const [up, setUp] = useState(false); const [view, setView] = useState<Row | null>(null)
-  const { toast } = useFeedback()
+  const { toast, confirm } = useFeedback(); const { run } = useAction()
+  const canDelete = role === 'super_admin' || role === 'admin'
+  const remove = async (d: Row) => { if (!(await confirm({ title: `Delete "${d.title}"?`, text: 'The file is removed for everyone, including the client. This cannot be undone.', action: 'Delete', danger: true }))) return
+    const done = await run(async () => { const r = await supabase.from('documents').delete().eq('id', d.id).select('id'); if (r.error) throw r.error; if (!r.data?.length) throw new Error('You are not allowed to delete this document'); await supabase.storage.from('documents').remove([d.storage_path]) }, 'Document deleted'); if (done) q.reload() }
   const canUpload = role !== 'accountant' && role !== 'support_officer'
   return (
     <>
@@ -27,7 +30,7 @@ export default function AdminDocuments() {
           { header: 'Document', cell: (d) => <div><p className="font-semibold">{d.title}</p><p className="text-xs text-gray-500">{d.file_name} · {bytes(d.size_bytes)}</p></div> },
           { header: 'Client', cell: (d) => d.clients?.profiles.full_name }, { header: 'Project', cell: (d) => d.projects?.title ?? '—' },
           { header: 'Direction', cell: (d) => <span className="text-xs">{d.direction === 'from_client' ? 'From client' : 'To client'}</span> }, { header: 'Date', cell: (d) => date(d.created_at) }, { header: 'Status', cell: (d) => <Badge s={d.status} /> },
-          { header: '', cell: (d) => <div className="flex gap-1"><button className="btn-ghost !p-1.5" title="Review & history" onClick={() => setView(d)}><History size={15} /></button><button className="btn-ghost !p-1.5" title="Download" onClick={() => openFile('documents', d.storage_path, d.file_name).catch(() => toast('Could not open the file', 'err'))}><Download size={15} /></button></div> },
+          { header: '', cell: (d) => <div className="flex gap-1"><button className="btn-ghost !p-1.5" title="Review & history" onClick={() => setView(d)}><History size={15} /></button><button className="btn-ghost !p-1.5" title="Download" onClick={() => openFile('documents', d.storage_path, d.file_name).catch(() => toast('Could not open the file', 'err'))}><Download size={15} /></button>{canDelete && <button className="btn-ghost !p-1.5 text-red-600" title="Delete" aria-label={`Delete ${d.title}`} onClick={() => remove(d)}><Trash2 size={15} /></button>}</div> },
         ]} />}</Async>
       {up && <UploadForm onClose={() => setUp(false)} onDone={() => { setUp(false); q.reload() }} />}
       {view && <ReviewModal doc={view} canReview={role === 'super_admin' || role === 'admin' || role === 'project_manager'} onClose={() => setView(null)} onChanged={q.reload} />}
