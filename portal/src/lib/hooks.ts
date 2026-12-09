@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { ok, useQuery } from '../components/ui'
 import type { Client } from './types'
@@ -23,4 +24,29 @@ export function useStaff() {
     const contacts = new Set((ok(await supabase.from('staff_agent_contacts').select('staff_id')) as { staff_id: string }[]).map((c) => c.staff_id))
     return roles.map((r) => { const p = ps.find((x) => x.id === r.user_id); return { id: r.user_id, role: r.role, full_name: p?.full_name || p?.email || 'Staff', email: p?.email ?? '', status: p?.status ?? '', job_title: p?.job_title ?? null, agent_contact: contacts.has(r.user_id) } }) as StaffMember[]
   }, [viewer])
+}
+
+export const AREA_LIST = [
+  { id: 'clients', label: 'Clients & registrations', hint: 'See clients, review registrations' },
+  { id: 'agents', label: 'Agents & commission', hint: 'See agents, rates and commission' },
+  { id: 'finance', label: 'Finance', hint: 'Invoices, payments, ledger, online payments' },
+  { id: 'requests', label: 'Requests & support', hint: 'Project requests and support tickets' },
+  { id: 'documents', label: 'Documents', hint: 'All client documents' },
+] as const
+export const AREA_DEFAULT: Record<string, string[]> = {
+  clients: ['support_officer', 'accountant'], agents: ['accountant'], finance: ['accountant'], requests: ['support_officer'], documents: ['support_officer'],
+}
+
+/** The admin areas the signed-in staff member may use (null while loading). Enforced by the database; this only drives the menus. */
+export function useAreas() {
+  const { session } = useAuth()
+  const [areas, setAreas] = useState<string[] | null>(null)
+  const uid = session?.user.id
+  useEffect(() => {
+    if (!uid) { setAreas([]); return }
+    let live = true
+    supabase.rpc('my_areas').then((r) => { if (live) setAreas(r.error ? [] : ((r.data as string[]) ?? [])) })
+    return () => { live = false }
+  }, [uid])
+  return areas
 }
