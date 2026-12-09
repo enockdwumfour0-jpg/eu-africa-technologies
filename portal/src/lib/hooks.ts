@@ -32,9 +32,10 @@ export const AREA_LIST = [
   { id: 'finance', label: 'Finance', hint: 'Invoices, payments, ledger, online payments' },
   { id: 'requests', label: 'Requests & support', hint: 'Project requests and support tickets' },
   { id: 'documents', label: 'Documents', hint: 'All client documents' },
+  { id: 'reports', label: 'Reports', hint: 'The Reports pages (figures still follow the other ticks)' },
 ] as const
 export const AREA_DEFAULT: Record<string, string[]> = {
-  clients: ['support_officer', 'accountant'], agents: ['accountant'], finance: ['accountant'], requests: ['support_officer'], documents: ['support_officer'],
+  clients: ['support_officer', 'accountant'], agents: ['accountant'], finance: ['accountant'], requests: ['support_officer'], documents: ['support_officer'], reports: ['project_manager', 'accountant', 'support_officer'],
 }
 
 /** The admin areas the signed-in staff member may use (null while loading). Enforced by the database; this only drives the menus. */

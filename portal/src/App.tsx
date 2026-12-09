@@ -60,7 +60,7 @@ function Root() {
   if (loading) return null
   return <Navigate to={homeFor(role)} replace />
 }
-const AREA_OF: Record<string, string> = { '/admin/clients': 'clients', '/admin/agents': 'agents', '/admin/requests': 'requests', '/admin/documents': 'documents', '/admin/finance': 'finance' }
+const AREA_OF: Record<string, string> = { '/admin/clients': 'clients', '/admin/agents': 'agents', '/admin/requests': 'requests', '/admin/documents': 'documents', '/admin/finance': 'finance', '/admin/reports': 'reports' }
 function AdminShell() {
   const { role } = useAuth(); const areas = useAreas()
   const nav = ADMIN_NAV.filter((n) => role && (AREA_OF[n.to] && areas ? areas.includes(AREA_OF[n.to]) : n.roles.includes(role)))
@@ -124,7 +124,7 @@ export default function App() {
           <Route path="documents" element={<Only roles={only('/admin/documents')} area="documents"><AdminDocuments /></Only>} />
           <Route path="messages" element={<Only roles={only('/admin/messages')}><AdminMessages /></Only>} />
           <Route path="finance" element={<Only roles={only('/admin/finance')} area="finance"><AdminFinance /></Only>} />
-          <Route path="reports" element={<Only roles={only('/admin/reports')}><AdminReports /></Only>} />
+          <Route path="reports" element={<Only roles={only('/admin/reports')} area="reports"><AdminReports /></Only>} />
           <Route path="website" element={<Only roles={only('/admin/website')}><AdminWebsite /></Only>} />
           <Route path="settings" element={<Only roles={only('/admin/settings')}><AdminSettings /></Only>} />
         </Route>
