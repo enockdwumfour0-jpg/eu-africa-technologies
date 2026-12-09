@@ -40,7 +40,15 @@ const Actions = ({ r, rv, then }: { r: Row; rv: ReturnType<typeof useReview>; th
 
 export default function AdminClients() {
   const nav = useNavigate()
-  const q = useQuery(async () => ok(await supabase.from('clients').select('*, profiles!inner(id, full_name, email, phone, status, rejection_reason, created_at)').is('profiles.deleted_at', null).order('created_at', { ascending: false })) as unknown as Row[], [])
+  const q = useQuery(async () => {
+    const [c, r] = await Promise.all([
+      supabase.from('clients').select('*, profiles!inner(id, full_name, email, phone, status, rejection_reason, created_at)').is('profiles.deleted_at', null).order('created_at', { ascending: false }),
+      supabase.from('user_roles').select('user_id').neq('role', 'client'),
+    ])
+    // Staff and agents never belong on the client list, even if an old client record is left over.
+    const notClients = new Set((r.error ? [] : r.data).map((x) => x.user_id))
+    return (ok(c) as unknown as Row[]).filter((x) => !notClients.has(x.profile_id))
+  }, [])
   const rv = useReview(q.reload)
   const [s, setS] = useState(''); const [st, setSt] = useState('all')
   return (
