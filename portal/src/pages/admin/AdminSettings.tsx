@@ -46,7 +46,8 @@ function SettingsForm({ tab, s, reload }: { tab: string; s: Settings; reload: ()
 
 function Staff() {
   const q = useStaff(); const { run } = useAction(); const { confirm } = useFeedback(); const [add, setAdd] = useState(false); const { session } = useAuth()
-  const [editTitle, setEditTitle] = useState<StaffMember | null>(null); const [access, setAccess] = useState<StaffMember | null>(null)
+  const [editTitle, setEditTitle] = useState<StaffMember | null>(null); const [access, setAccess] = useState<StaffMember | null>(null); const [duty, setDuty] = useState<StaffMember | null>(null)
+  const dq = useQuery(async () => Object.fromEntries((ok(await supabase.from('staff_duties').select('user_id, duties')) as { user_id: string; duties: string }[]).map((d) => [d.user_id, d.duties])), [])
   const ov = useQuery(async () => ok(await supabase.from('staff_area_access').select('user_id, area, allowed')) as { user_id: string; area: string; allowed: boolean }[], [])
   const { role: myRole } = useAuth(); const manage = (r: string) => myRole === 'super_admin' || ASSIGNABLE.includes(r as Role)
   const rpc = (fn: string, args: Record<string, unknown>, msg: string) => run(async () => { ok(await supabase.rpc(fn, args)) }, msg).then(() => q.reload())
@@ -64,6 +65,7 @@ function Staff() {
       { header: 'Agents can message', cell: (r) => !manage(r.role) ? <span className="text-xs text-gray-500">{r.agent_contact ? 'Yes' : '—'}</span> :
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" className="h-4 w-4 accent-brand-green" checked={r.agent_contact} disabled={r.status !== 'active'}
           aria-label={`Let agents message ${r.full_name}`} onChange={(e) => rpc('set_agent_contact', { p_user: r.id, p_on: e.target.checked }, e.target.checked ? 'Agents can now message this person' : 'Agents can no longer message this person')} />{r.agent_contact ? 'Yes' : 'No'}</label> },
+      { header: 'Duties', cell: (r) => { const d = dq.data?.[r.id]; return manage(r.role) && r.role !== 'super_admin' ? <button className="group flex max-w-[14rem] items-center gap-1.5 text-left text-xs hover:text-brand-green" onClick={() => setDuty(r)} aria-label={`Edit duties for ${r.full_name}`}><span className={`line-clamp-2 ${d ? '' : 'text-gray-400'}`}>{d || 'Add duties'}</span><Pencil size={12} className="shrink-0 text-gray-400 group-hover:text-brand-green" /></button> : <span className="max-w-[14rem] text-xs">{d || '—'}</span> } },
       { header: 'Can access', cell: (r) => r.role === 'super_admin' || r.role === 'admin' ? <span className="text-xs text-gray-500">Everything</span> : !manage(r.role) ? <span className="text-xs text-gray-400">—</span> :
         <button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => setAccess(r)}>{AREA_LIST.filter((a) => hasArea(r, a.id)).length} of {AREA_LIST.length} areas</button> },
       { header: 'Status', cell: (r) => <Badge s={r.status} /> },
@@ -73,6 +75,7 @@ function Staff() {
       { header: '', cell: (r) => r.id !== session!.user.id && manage(r.role) && (myRole === 'super_admin' || r.role !== 'admin') && r.role !== 'super_admin' && <button className="btn-ghost !p-1.5 text-red-600" title="Delete account" aria-label={`Delete ${r.full_name}`} onClick={async () => { if (await confirm({ title: `Delete ${r.full_name}?`, text: 'Their personal details are erased and they can no longer sign in. Anything they created is kept without their name. This cannot be undone.', action: 'Delete account', danger: true })) { const d = await run(async () => { await deleteAccount(r.id) }, 'Account deleted'); if (d) q.reload() } }}><Trash2 size={14} /></button> },
     ]} />}</Async>
     {add && <NewStaff onClose={() => setAdd(false)} onDone={() => { setAdd(false); q.reload() }} />}
+    {duty && <DutiesModal s={duty} initial={dq.data?.[duty.id] ?? ''} onClose={() => setDuty(null)} onDone={() => { setDuty(null); dq.reload() }} />}
     {access && <AccessModal s={access} has={(a) => hasArea(access, a)} onClose={() => setAccess(null)} onDone={() => { setAccess(null); ov.reload() }} />}
     {editTitle && <EditTitle s={editTitle} onClose={() => setEditTitle(null)} onDone={() => { setEditTitle(null); q.reload() }} />}
   </>)
@@ -85,6 +88,13 @@ function PositionField({ value, onChange }: { value: string; onChange: (v: strin
     <input className="input" list="staff-positions" maxLength={80} value={value} onChange={(e) => onChange(e.target.value)} placeholder="e.g. HR Manager" />
     <datalist id="staff-positions">{POSITIONS.map((p) => <option key={p} value={p} />)}</datalist></Field>)
 }
+function DutiesModal({ s, initial, onClose, onDone }: { s: StaffMember; initial: string; onClose: () => void; onDone: () => void }) {
+  const { run, busy } = useAction(); const [t, setT] = useState(initial)
+  return <Modal title={`Duties for ${s.full_name}`} onClose={onClose} small>
+    <Field label="What this person is responsible for" hint="Visible to staff. Describes the work only; what they can open is set under Can access."><textarea className="input" rows={5} maxLength={1500} value={t} onChange={(e) => setT(e.target.value)} placeholder="For example: follows up new client registrations, prepares invoices each Friday." /></Field>
+    <div className="mt-4 flex justify-end gap-2"><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy} onClick={() => run(async () => { ok(await supabase.rpc('set_staff_duties', { p_user: s.id, p_duties: t })); onDone() }, 'Duties saved')}>Save</button></div></Modal>
+}
+
 function AccessModal({ s, has, onClose, onDone }: { s: StaffMember; has: (a: string) => boolean; onClose: () => void; onDone: () => void }) {
   const { run, busy } = useAction()
   const [on, setOn] = useState<Record<string, boolean>>(Object.fromEntries(AREA_LIST.map((a) => [a.id, has(a.id)])))
