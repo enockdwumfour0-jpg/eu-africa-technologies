@@ -4,6 +4,7 @@ import { Banknote, BarChart3, Briefcase, Handshake, Target, Upload, FileText, Fo
 import ProtectedRoute from './auth/ProtectedRoute'
 import { useAuth } from './auth/AuthContext'
 import { homeFor, type Role } from './lib/roles'
+import { useAreas } from './lib/hooks'
 import Shell, { type NavItem } from './layouts/Shell'
 import Login from './pages/auth/Login'
 import Register from './pages/auth/Register'
@@ -59,14 +60,16 @@ function Root() {
   if (loading) return null
   return <Navigate to={homeFor(role)} replace />
 }
+const AREA_OF: Record<string, string> = { '/admin/clients': 'clients', '/admin/agents': 'agents', '/admin/requests': 'requests', '/admin/documents': 'documents', '/admin/finance': 'finance' }
 function AdminShell() {
-  const { role } = useAuth()
-  const nav = ADMIN_NAV.filter((n) => role && n.roles.includes(role))
+  const { role } = useAuth(); const areas = useAreas()
+  const nav = ADMIN_NAV.filter((n) => role && (AREA_OF[n.to] && areas ? areas.includes(AREA_OF[n.to]) : n.roles.includes(role)))
   return <Shell nav={nav} title={role === 'project_manager' ? 'Project management' : 'Administration'} base="/admin" />
 }
 // UX gate only: RLS is the real enforcement. Sends users to a page their role can open.
-function Only({ roles, children }: { roles: Role[]; children: ReactElement }) {
-  const { role } = useAuth()
+function Only({ roles, area, children }: { roles: Role[]; area?: string; children: ReactElement }) {
+  const { role } = useAuth(); const areas = useAreas()
+  if (area) return areas === null ? null : areas.includes(area) ? children : <Navigate to={homeFor(role)} replace />
   return role && roles.includes(role) ? children : <Navigate to={homeFor(role)} replace />
 }
 const only = (path: string) => ADMIN_NAV.find((n) => n.to === path)!.roles
@@ -111,16 +114,16 @@ export default function App() {
       <Route element={<ProtectedRoute area="staff" />}>
         <Route path="/admin" element={<AdminShell />}>
           <Route index element={<Only roles={only('/admin')}><AdminOverview /></Only>} />
-          <Route path="clients" element={<Only roles={only('/admin/clients')}><AdminClients /></Only>} />
-          <Route path="clients/:id" element={<Only roles={only('/admin/clients')}><ClientDetail /></Only>} />
-          <Route path="agents" element={<Only roles={only('/admin/agents')}><AdminAgents /></Only>} />
-          <Route path="agents/:id" element={<Only roles={only('/admin/agents')}><AgentDetail /></Only>} />
+          <Route path="clients" element={<Only roles={only('/admin/clients')} area="clients"><AdminClients /></Only>} />
+          <Route path="clients/:id" element={<Only roles={only('/admin/clients')} area="clients"><ClientDetail /></Only>} />
+          <Route path="agents" element={<Only roles={only('/admin/agents')} area="agents"><AdminAgents /></Only>} />
+          <Route path="agents/:id" element={<Only roles={only('/admin/agents')} area="agents"><AgentDetail /></Only>} />
           <Route path="projects" element={<Only roles={only('/admin/projects')}><AdminProjects /></Only>} />
           <Route path="projects/:id" element={<Only roles={only('/admin/projects')}><AdminProjectDetail /></Only>} />
-          <Route path="requests" element={<Only roles={only('/admin/requests')}><AdminRequests /></Only>} />
-          <Route path="documents" element={<Only roles={only('/admin/documents')}><AdminDocuments /></Only>} />
+          <Route path="requests" element={<Only roles={only('/admin/requests')} area="requests"><AdminRequests /></Only>} />
+          <Route path="documents" element={<Only roles={only('/admin/documents')} area="documents"><AdminDocuments /></Only>} />
           <Route path="messages" element={<Only roles={only('/admin/messages')}><AdminMessages /></Only>} />
-          <Route path="finance" element={<Only roles={only('/admin/finance')}><AdminFinance /></Only>} />
+          <Route path="finance" element={<Only roles={only('/admin/finance')} area="finance"><AdminFinance /></Only>} />
           <Route path="reports" element={<Only roles={only('/admin/reports')}><AdminReports /></Only>} />
           <Route path="website" element={<Only roles={only('/admin/website')}><AdminWebsite /></Only>} />
           <Route path="settings" element={<Only roles={only('/admin/settings')}><AdminSettings /></Only>} />

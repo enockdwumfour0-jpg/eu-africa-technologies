@@ -6,7 +6,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { Async, Badge, EmptyState, Field, Modal, PageHeader, Select, Table, Tabs, ok, useAction, useFeedback, useQuery } from '../../components/ui'
 import { clean, dateTime, label, num } from '../../lib/format'
 import { ROLE_LABEL, STAFF_ROLES, type Role } from '../../lib/roles'
-import { useStaff, type StaffMember } from '../../lib/hooks'
+import { AREA_DEFAULT, AREA_LIST, useStaff, type StaffMember } from '../../lib/hooks'
 import type { AuditLog } from '../../lib/types'
 
 type Settings = { company: Record<string, string>; notifications: { email_enabled: boolean; types: Record<string, boolean> }; email: Record<string, string>; system: { currency: string; invoice_due_days: number; tax_rate_percent: number } }
@@ -46,9 +46,11 @@ function SettingsForm({ tab, s, reload }: { tab: string; s: Settings; reload: ()
 
 function Staff() {
   const q = useStaff(); const { run } = useAction(); const { confirm } = useFeedback(); const [add, setAdd] = useState(false); const { session } = useAuth()
-  const [editTitle, setEditTitle] = useState<StaffMember | null>(null)
+  const [editTitle, setEditTitle] = useState<StaffMember | null>(null); const [access, setAccess] = useState<StaffMember | null>(null)
+  const ov = useQuery(async () => ok(await supabase.from('staff_area_access').select('user_id, area, allowed')) as { user_id: string; area: string; allowed: boolean }[], [])
   const { role: myRole } = useAuth(); const manage = (r: string) => myRole === 'super_admin' || ASSIGNABLE.includes(r as Role)
   const rpc = (fn: string, args: Record<string, unknown>, msg: string) => run(async () => { ok(await supabase.rpc(fn, args)) }, msg).then(() => q.reload())
+  const hasArea = (r: StaffMember, a: string) => (ov.data ?? []).find((o) => o.user_id === r.id && o.area === a)?.allowed ?? AREA_DEFAULT[a].includes(r.role)
   return (<>
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <p className="max-w-2xl text-xs text-gray-500"><b>Position</b> is the job title shown for the person (anything you like, for example HR Manager or Site Supervisor). <b>Access level</b> decides what they can do in the dashboard. Tick <b>Agents can message</b> for the staff members agents are allowed to chat with; agents cannot message anyone else on the team.</p>
@@ -62,6 +64,8 @@ function Staff() {
       { header: 'Agents can message', cell: (r) => !manage(r.role) ? <span className="text-xs text-gray-500">{r.agent_contact ? 'Yes' : '—'}</span> :
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" className="h-4 w-4 accent-brand-green" checked={r.agent_contact} disabled={r.status !== 'active'}
           aria-label={`Let agents message ${r.full_name}`} onChange={(e) => rpc('set_agent_contact', { p_user: r.id, p_on: e.target.checked }, e.target.checked ? 'Agents can now message this person' : 'Agents can no longer message this person')} />{r.agent_contact ? 'Yes' : 'No'}</label> },
+      { header: 'Can access', cell: (r) => r.role === 'super_admin' || r.role === 'admin' ? <span className="text-xs text-gray-500">Everything</span> : !manage(r.role) ? <span className="text-xs text-gray-400">—</span> :
+        <button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => setAccess(r)}>{AREA_LIST.filter((a) => hasArea(r, a.id)).length} of {AREA_LIST.length} areas</button> },
       { header: 'Status', cell: (r) => <Badge s={r.status} /> },
       { header: '', cell: (r) => r.id !== session!.user.id && manage(r.role) && (r.status === 'active'
         ? <button className="btn-ghost !px-2 !py-1 text-xs" onClick={async () => { if (await confirm({ title: `Suspend ${r.full_name}?`, text: 'They lose access immediately.', action: 'Suspend', danger: true })) rpc('set_account_status', { p_user: r.id, p_status: 'suspended' }, 'Account suspended') }}>Suspend</button>
@@ -69,6 +73,7 @@ function Staff() {
       { header: '', cell: (r) => r.id !== session!.user.id && manage(r.role) && (myRole === 'super_admin' || r.role !== 'admin') && r.role !== 'super_admin' && <button className="btn-ghost !p-1.5 text-red-600" title="Delete account" aria-label={`Delete ${r.full_name}`} onClick={async () => { if (await confirm({ title: `Delete ${r.full_name}?`, text: 'Their personal details are erased and they can no longer sign in. Anything they created is kept without their name. This cannot be undone.', action: 'Delete account', danger: true })) { const d = await run(async () => { await deleteAccount(r.id) }, 'Account deleted'); if (d) q.reload() } }}><Trash2 size={14} /></button> },
     ]} />}</Async>
     {add && <NewStaff onClose={() => setAdd(false)} onDone={() => { setAdd(false); q.reload() }} />}
+    {access && <AccessModal s={access} has={(a) => hasArea(access, a)} onClose={() => setAccess(null)} onDone={() => { setAccess(null); ov.reload() }} />}
     {editTitle && <EditTitle s={editTitle} onClose={() => setEditTitle(null)} onDone={() => { setEditTitle(null); q.reload() }} />}
   </>)
 }
@@ -80,6 +85,24 @@ function PositionField({ value, onChange }: { value: string; onChange: (v: strin
     <input className="input" list="staff-positions" maxLength={80} value={value} onChange={(e) => onChange(e.target.value)} placeholder="e.g. HR Manager" />
     <datalist id="staff-positions">{POSITIONS.map((p) => <option key={p} value={p} />)}</datalist></Field>)
 }
+function AccessModal({ s, has, onClose, onDone }: { s: StaffMember; has: (a: string) => boolean; onClose: () => void; onDone: () => void }) {
+  const { run, busy } = useAction()
+  const [on, setOn] = useState<Record<string, boolean>>(Object.fromEntries(AREA_LIST.map((a) => [a.id, has(a.id)])))
+  const save = () => run(async () => {
+    for (const a of AREA_LIST) {
+      if (on[a.id] === has(a.id)) continue
+      // Matching the role's default clears the override; anything else is stored explicitly.
+      const def = AREA_DEFAULT[a.id].includes(s.role)
+      ok(await supabase.rpc('set_staff_area', { p_user: s.id, p_area: a.id, p_allowed: on[a.id] === def ? null : on[a.id] }))
+    }
+    onDone()
+  }, 'Access updated')
+  return <Modal title={`What ${s.full_name} can access`} onClose={onClose} small>
+    <p className="mb-3 text-xs text-gray-500">{ROLE_LABEL[s.role as Role]} starts with a standard set. Tick or untick areas for this person. Projects are assigned from each project. This is enforced by the database.</p>
+    <div className="space-y-2">{AREA_LIST.map((a) => <label key={a.id} className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 h-4 w-4 accent-brand-green" checked={on[a.id]} onChange={(e) => setOn({ ...on, [a.id]: e.target.checked })} /><span><b>{a.label}</b><br /><span className="text-xs text-gray-500">{a.hint}</span></span></label>)}</div>
+    <div className="mt-4 flex justify-end gap-2"><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy} onClick={save}>Save access</button></div></Modal>
+}
+
 function EditTitle({ s, onClose, onDone }: { s: StaffMember; onClose: () => void; onDone: () => void }) {
   const [t, setT] = useState(s.job_title ?? ''); const { run, busy } = useAction()
   const submit = async (e: FormEvent) => { e.preventDefault(); const d = await run(async () => { ok(await supabase.rpc('set_staff_title', { p_user: s.id, p_title: clean(t) })) }, 'Position saved'); if (d) onDone() }
