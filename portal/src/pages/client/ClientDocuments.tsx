@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Download, FileText, MessageSquareText, Upload } from 'lucide-react'
+import { Download, FileText, MessageSquareText, Trash2, Upload } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { Async, Badge, EmptyState, Field, Modal, PageHeader, SearchBox, Select, Table, matches, ok, useAction, useFeedback, useQuery } from '../../components/ui'
 import { ACCEPT, checkFile, openFile, upload } from '../../lib/files'
@@ -14,7 +14,9 @@ export default function ClientDocuments() {
   const [st, setSt] = useState('all')
   const [up, setUp] = useState(false)
   const [view, setView] = useState<Doc | null>(null)
-  const { toast } = useFeedback()
+  const { toast, confirm } = useFeedback(); const { run } = useAction()
+  const remove = async (d: Doc) => { if (!(await confirm({ title: `Delete "${d.title}"?`, text: 'Your uploaded file will be removed. This cannot be undone.', action: 'Delete', danger: true }))) return
+    const done = await run(async () => { const f = await supabase.storage.from('documents').remove([d.storage_path]); if (f.error) throw f.error; const r = await supabase.from('documents').delete().eq('id', d.id).select('id'); if (r.error) throw r.error; if (!r.data?.length) throw new Error('This document cannot be deleted') }, 'Document deleted'); if (done) q.reload() }
   const dl = (d: Doc) => openFile('documents', d.storage_path, d.file_name).catch(() => toast('Could not open the file', 'err'))
   return (
     <>
@@ -31,6 +33,7 @@ export default function ClientDocuments() {
             <div className="flex gap-1">
               <button className="btn-ghost !p-1.5" title="Review comments" onClick={() => setView(d)}><MessageSquareText size={15} /></button>
               {(d.direction === 'from_client' || d.status === 'approved') && <button className="btn-ghost !p-1.5" title="Download" onClick={() => dl(d)}><Download size={15} /></button>}
+              {d.direction === 'from_client' && (d.status === 'pending' || d.status === 'rejected') && <button className="btn-ghost !p-1.5 text-red-600" title="Delete" aria-label={`Delete ${d.title}`} onClick={() => remove(d)}><Trash2 size={15} /></button>}
             </div>) },
         ]} />}
       </Async>
