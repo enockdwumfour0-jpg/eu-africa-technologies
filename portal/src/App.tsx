@@ -24,7 +24,7 @@ import AdminDocuments from './pages/admin/AdminDocuments'
 import AdminMessages from './pages/admin/AdminMessages'
 import AdminFinance from './pages/admin/AdminFinance'
 import AdminReports from './pages/admin/AdminReports'
-import AdminSettings from './pages/admin/AdminSettings'
+import AdminSettings, { StaffPage } from './pages/admin/AdminSettings'
 import AdminWebsite from './pages/admin/AdminWebsite'
 import AdminAgents, { AgentDetail } from './pages/admin/AdminAgents'
 import { AgentClientDetail, AgentClients, AgentCommission, AgentFiles, AgentLeads, AgentMessages, AgentOverview, AgentProfile, AgentProjects, AgentResources } from './pages/agent/Agent'
@@ -43,6 +43,7 @@ const ALL: Role[] = ['super_admin', 'admin', 'project_manager', 'accountant', 's
 const ADMIN_NAV: (NavItem & { roles: Role[] })[] = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true, roles: ALL },
   { to: '/admin/clients', label: 'Clients', icon: Users, roles: ['super_admin', 'admin', 'support_officer'] },
+  { to: '/admin/staff', label: 'Staff', icon: UserRound, roles: ['super_admin', 'admin'] },
   { to: '/admin/agents', label: 'Agents', icon: Handshake, roles: ['super_admin', 'admin', 'accountant'] },
   { to: '/admin/projects', label: 'Projects', icon: FolderKanban, roles: ['super_admin', 'admin', 'project_manager', 'support_officer', 'accountant'] },
   { to: '/admin/requests', label: 'Requests', icon: Inbox, roles: ['super_admin', 'admin', 'support_officer'] },
@@ -123,6 +124,7 @@ export default function App() {
           <Route path="finance" element={<Only roles={only('/admin/finance')}><AdminFinance /></Only>} />
           <Route path="reports" element={<Only roles={only('/admin/reports')}><AdminReports /></Only>} />
           <Route path="website" element={<Only roles={only('/admin/website')}><AdminWebsite /></Only>} />
+          <Route path="staff" element={<Only roles={only('/admin/staff')}><StaffPage /></Only>} />
           <Route path="settings" element={<Only roles={only('/admin/settings')}><AdminSettings /></Only>} />
         </Route>
       </Route>

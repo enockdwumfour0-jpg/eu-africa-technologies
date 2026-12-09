@@ -44,6 +44,10 @@ function SettingsForm({ tab, s, reload }: { tab: string; s: Settings; reload: ()
     <Field label="Tax rate on invoices (%)" hint="Applied to new invoices. Set 0 for no tax."><input className="input" type="number" min={0} max={100} step="0.01" value={sy.tax_rate_percent} onChange={(e) => setSy({ ...sy, tax_rate_percent: num(e.target.value) })} /></Field><button className="btn-primary" disabled={busy}>Save</button></form>
 }
 
+export function StaffPage() {
+  return (<><PageHeader title="Staff" sub="Your team: positions, access levels and who agents can message." /><Staff /></>)
+}
+
 function Staff() {
   const q = useStaff(); const { run } = useAction(); const { confirm } = useFeedback(); const [add, setAdd] = useState(false); const { session } = useAuth()
   const [editTitle, setEditTitle] = useState<StaffMember | null>(null)
