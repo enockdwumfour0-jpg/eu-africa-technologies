@@ -14,7 +14,9 @@ export default function AdminOverview() {
   const ops = role === 'super_admin' || role === 'admin' || role === 'support_officer'
   const q = useQuery(async () => {
     const [clients, apps, projects, reqs, inv, pay, acts, dep] = await Promise.all([
-      ops || fin ? supabase.from('clients').select('id', { count: 'exact', head: true }) : null,
+      // Real clients only: not deleted accounts, and never staff or agents.
+      ops || fin ? Promise.all([supabase.from('clients').select('profile_id, profiles!inner(id)').is('profiles.deleted_at', null), supabase.from('user_roles').select('user_id').neq('role', 'client')])
+        .then(([c, r]) => { const ex = new Set((r.data ?? []).map((x) => x.user_id)); return { count: (c.data ?? []).filter((x) => !ex.has(x.profile_id)).length } }) : null,
       ops ? supabase.from('client_applications').select('id', { count: 'exact', head: true }).eq('status', 'pending') : null,
       supabase.from('projects').select('id, status').eq('archived', false),
       ops ? supabase.from('project_requests').select('id', { count: 'exact', head: true }).in('status', ['submitted', 'under_review']) : null,

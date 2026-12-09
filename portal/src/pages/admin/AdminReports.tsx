@@ -13,7 +13,11 @@ const name = (o: any) => o?.profiles?.full_name || o?.company_name || ''
 
 const REPORTS: Def[] = [
   { id: 'registrations', title: 'Client registrations', ranged: true,
-    load: async (f, t) => ok(await inRange(supabase.from('clients').select('id, company_name, created_at, profiles!inner(full_name, email, phone, status)').order('created_at', { ascending: false }), 'created_at', f, t)) as R[],
+    load: async (f, t) => {
+      const [c, r] = await Promise.all([inRange(supabase.from('clients').select('id, profile_id, company_name, created_at, profiles!inner(full_name, email, phone, status)').is('profiles.deleted_at', null).order('created_at', { ascending: false }), 'created_at', f, t), supabase.from('user_roles').select('user_id').neq('role', 'client')])
+      const ex = new Set((r.data ?? []).map((x) => x.user_id))
+      return (ok(c) as R[]).filter((x: any) => !ex.has(x.profile_id))
+    },
     cols: [{ header: 'Name', get: (r) => name(r) }, { header: 'Email', get: (r: any) => r.profiles.email }, { header: 'Phone', get: (r: any) => s(r.profiles.phone) }, { header: 'Company', get: (r) => s(r.company_name) }, { header: 'Status', get: (r: any) => label(r.profiles.status) }, { header: 'Registered', get: (r) => date(s(r.created_at)) }] },
   { id: 'active', title: 'Active projects',
     load: async () => ok(await supabase.from('projects').select('id, code, title, status, progress, start_date, estimated_completion, clients(company_name, profiles(full_name))').eq('status', 'active').eq('archived', false).order('title')) as R[],
