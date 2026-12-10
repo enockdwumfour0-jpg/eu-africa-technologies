@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { Banknote, BarChart3, Briefcase, Handshake, Target, Upload, FileText, FolderKanban, Globe, Inbox, LayoutDashboard, MessageSquare, Settings, Users, UserRound } from 'lucide-react'
+import { Banknote, BarChart3, CalendarDays, HardDrive, Mail as MailIcon, MapPin, Sparkles, UserCheck, Video, Workflow, Briefcase, Handshake, Target, Upload, FileText, FolderKanban, Globe, Inbox, LayoutDashboard, MessageSquare, Settings, Users, UserRound } from 'lucide-react'
 import ProtectedRoute from './auth/ProtectedRoute'
 import { useAuth } from './auth/AuthContext'
 import { homeFor, type Role } from './lib/roles'
@@ -28,6 +28,15 @@ import AdminReports from './pages/admin/AdminReports'
 import AdminSettings from './pages/admin/AdminSettings'
 import AdminWebsite from './pages/admin/AdminWebsite'
 import AdminAgents, { AgentDetail } from './pages/admin/AdminAgents'
+import FieldOps from './pages/staff/FieldOps'
+import MyWork from './pages/staff/MyWork'
+import HrAdmin from './pages/staff/HrAdmin'
+import Drive from './pages/staff/Drive'
+import Workflows from './pages/staff/Workflows'
+import AiHub from './pages/staff/AiHub'
+import CalendarPage from './pages/staff/CalendarPage'
+import MailPage from './pages/staff/Mail'
+import Meetings from './pages/staff/Meetings'
 import { AgentClientDetail, AgentClients, AgentCommission, AgentFiles, AgentLeads, AgentMessages, AgentOverview, AgentProfile, AgentProjects, AgentResources } from './pages/agent/Agent'
 
 const CLIENT_NAV: NavItem[] = [
@@ -52,6 +61,15 @@ const ADMIN_NAV: (NavItem & { roles: Role[] })[] = [
   { to: '/admin/finance', label: 'Finance', icon: Banknote, roles: ['super_admin', 'admin', 'accountant'] },
   { to: '/admin/reports', label: 'Reports', icon: BarChart3, roles: ALL },
   { to: '/admin/website', label: 'Website', icon: Globe, roles: ['super_admin', 'admin'] },
+  { to: '/admin/field', label: 'Field work', icon: MapPin, roles: ALL },
+  { to: '/admin/me', label: 'My workspace', icon: UserCheck, roles: ALL },
+  { to: '/admin/hr', label: 'HR', icon: Briefcase, roles: ['super_admin', 'admin', 'project_manager'] },
+  { to: '/admin/drive', label: 'Drive', icon: HardDrive, roles: ALL },
+  { to: '/admin/calendar', label: 'Calendar', icon: CalendarDays, roles: ALL },
+  { to: '/admin/mail', label: 'Mail', icon: MailIcon, roles: ALL },
+  { to: '/admin/meetings', label: 'Meetings', icon: Video, roles: ALL },
+  { to: '/admin/workflows', label: 'Workflows', icon: Workflow, roles: ['super_admin', 'admin'] },
+  { to: '/admin/ai', label: 'AI', icon: Sparkles, roles: ALL },
   { to: '/admin/settings', label: 'Settings', icon: Settings, roles: ['super_admin', 'admin'] },
 ]
 
@@ -126,6 +144,15 @@ export default function App() {
           <Route path="finance" element={<Only roles={only('/admin/finance')} area="finance"><AdminFinance /></Only>} />
           <Route path="reports" element={<Only roles={only('/admin/reports')} area="reports"><AdminReports /></Only>} />
           <Route path="website" element={<Only roles={only('/admin/website')}><AdminWebsite /></Only>} />
+          <Route path="field" element={<Only roles={only('/admin/field')}><FieldOps /></Only>} />
+          <Route path="me" element={<Only roles={only('/admin/me')}><MyWork /></Only>} />
+          <Route path="hr" element={<Only roles={only('/admin/hr')}><HrAdmin /></Only>} />
+          <Route path="drive" element={<Only roles={only('/admin/drive')}><Drive /></Only>} />
+          <Route path="calendar" element={<Only roles={only('/admin/calendar')}><CalendarPage /></Only>} />
+          <Route path="mail" element={<Only roles={only('/admin/mail')}><MailPage /></Only>} />
+          <Route path="meetings" element={<Only roles={only('/admin/meetings')}><Meetings /></Only>} />
+          <Route path="workflows" element={<Only roles={only('/admin/workflows')}><Workflows /></Only>} />
+          <Route path="ai" element={<Only roles={only('/admin/ai')}><AiHub /></Only>} />
           <Route path="settings" element={<Only roles={only('/admin/settings')}><AdminSettings /></Only>} />
         </Route>
       </Route>

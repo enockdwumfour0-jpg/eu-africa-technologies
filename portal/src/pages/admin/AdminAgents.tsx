@@ -4,6 +4,7 @@ import { ArrowLeft, Copy, Download, Eye, EyeOff, Plus, Trash2, Upload } from 'lu
 import { supabase } from '../../lib/supabase'
 import { deleteAccount } from '../../lib/deleteAccount'
 import { useAuth } from '../../auth/AuthContext'
+import { callFn } from '../../lib/invoke'
 import { Async, Badge, EmptyState, Field, Modal, PageHeader, SearchBox, StatCard, Table, Tabs, matches, ok, useAction, useFeedback, useQuery } from '../../components/ui'
 import { ACCEPT, checkFile, openFile, upload } from '../../lib/files'
 import { bytes, clean, date, ghs, label, num } from '../../lib/format'
@@ -29,7 +30,8 @@ export default function AdminAgents() {
     return { a: ok(a) as unknown as AgentRow[], e: ok(e) as Entry[], p: ok(p) as Payout[], c: ok(c) as { id: string; agent_id: string }[] } }, [])
   return (<>
     <PageHeader title="Agents" sub="Agents and brokers, their commission rates and what they are owed." actions={canEdit && <button className="btn-primary" onClick={() => setAdd(true)}><Plus size={16} />New agent</button>} />
-    <Tabs value={tab} onChange={setTab} tabs={[{ id: 'agents', label: 'Agents' }, { id: 'tiers', label: 'Bonus tiers' }, { id: 'resources', label: 'Resources' }]} />
+    <Tabs value={tab} onChange={setTab} tabs={[{ id: 'agents', label: 'Agents' }, { id: 'leads', label: 'Leads' }, { id: 'tiers', label: 'Bonus tiers' }, { id: 'resources', label: 'Resources' }]} />
+    {tab === 'leads' && <AdminLeads canEdit={canEdit} />}
     {tab === 'tiers' && <Tiers canEdit={canEdit} />}
     {tab === 'resources' && <Resources canEdit={canEdit} />}
     {tab === 'agents' && <><div className="mb-3"><SearchBox value={s} onChange={setS} placeholder="Search agents" /></div>
@@ -162,4 +164,23 @@ function ResourceForm({ onClose, onDone }: { onClose: () => void; onDone: () => 
     <Field label="Description"><input className="input" maxLength={500} value={desc} onChange={(e) => setDesc(e.target.value)} /></Field>
     <Field label="File" hint="PDF, DOCX, XLSX, JPG or PNG, up to 20 MB."><input className="input" type="file" required accept={ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
     <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy || !file}>Upload</button></div></form></Modal>
+}
+
+type LeadRow = { id: string; agent_id: string; name: string; phone: string | null; email: string | null; interest: string | null; status: string; created_at: string; converted_client_id: string | null; agent: { full_name: string | null } | null }
+function AdminLeads({ canEdit }: { canEdit: boolean }) {
+  const nav = useNavigate(); const { run } = useAction(); const { confirm, toast } = useFeedback(); const [s, setS] = useState('')
+  const q = useQuery(async () => {
+    const [l, a] = await Promise.all([supabase.from('agent_leads').select('id, agent_id, name, phone, email, interest, status, created_at, converted_client_id').order('created_at', { ascending: false }).limit(300), supabase.from('agents').select('user_id, profiles(full_name)')])
+    const names = new Map((ok(a) as unknown as { user_id: string; profiles: { full_name: string | null } | null }[]).map((x) => [x.user_id, x.profiles?.full_name ?? null]))
+    return (ok(l) as Omit<LeadRow, 'agent'>[]).map((x) => ({ ...x, agent: { full_name: names.get(x.agent_id) ?? null } })) as LeadRow[] }, [])
+  const convert = async (l: LeadRow) => {
+    if (!l.email) return toast('This lead has no email. The agent needs to add one first.', 'err')
+    if (!(await confirm({ title: `Convert ${l.name} to a client?`, text: 'Creates an approved client account with the agent attached, and emails a password link.', action: 'Convert' }))) return
+    await run(async () => { await callFn('convert-lead', { lead_id: l.id }) }, `${l.name} is now a client`); q.reload() }
+  return (<><div className="mb-3"><SearchBox value={s} onChange={setS} placeholder="Search leads" /></div>
+    <Async q={q} empty={(d) => d.length === 0 && <EmptyState title="No leads yet" text="Leads your agents add appear here." />}>{(rows) => <Table rows={rows.filter((l) => matches(s, l.name, l.email, l.phone, l.agent?.full_name))} cols={[
+      { header: 'Lead', cell: (l) => <div><p className="font-semibold">{l.name}</p><p className="text-xs text-gray-500">{[l.phone, l.email].filter(Boolean).join(' · ')}</p></div> },
+      { header: 'Agent', cell: (l) => l.agent?.full_name || '—' }, { header: 'Interested in', cell: (l) => l.interest || '—' },
+      { header: 'Status', cell: (l) => l.converted_client_id ? <Badge s="converted" text="Client" /> : <Badge s={l.status} /> },
+      { header: '', cell: (l) => l.converted_client_id ? <button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => nav('/admin/clients')}>View clients</button> : canEdit && l.status !== 'lost' ? <button className="btn-gold !px-2 !py-1 text-xs" onClick={() => convert(l)}>Convert to client</button> : null }]} />}</Async></>)
 }

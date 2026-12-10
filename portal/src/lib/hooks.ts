@@ -40,7 +40,7 @@ export const AREA_DEFAULT: Record<string, string[]> = {
 
 /** The admin areas the signed-in staff member may use (null while loading). Enforced by the database; this only drives the menus. */
 export function useAreas() {
-  const { session } = useAuth()
+  const { session, role } = useAuth()
   const [areas, setAreas] = useState<string[] | null>(null)
   const uid = session?.user.id
   useEffect(() => {
@@ -48,6 +48,6 @@ export function useAreas() {
     let live = true
     supabase.rpc('my_areas').then((r) => { if (live) setAreas(r.error ? [] : ((r.data as string[]) ?? [])) })
     return () => { live = false }
-  }, [uid])
+  }, [uid, role])
   return areas
 }

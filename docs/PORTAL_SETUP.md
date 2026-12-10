@@ -168,3 +168,42 @@ if the Paystack settings ever change unexpectedly.
 ## Not included in this version
 
 Stored-value wallets, withdrawals and transfers (the Paystack integration above is optional and switched off until approved). Payments and deposits are **recorded** by the accountant. Add a gateway only after the company's payment model and provider are approved.
+
+## Staff workspace modules (added 10 Dec 2026)
+
+Routes (all under `/admin`): `field` (field tasks, GPS check-in/out, reports), `me` (attendance, leave, my details), `hr` (leave approvals, attendance, employees; Administrators and Project Managers), `drive` (files and sharing), `calendar`, `mail`, `meetings`, `workflows` (Administrators), `ai` (assistant, analyst reports, access control).
+
+Database: migrations `20261210000100` to `20261210000600`. Everything is protected by row-level security; the AI runs with the signed-in person's own session and is also limited by the `ai_permission_rules` table (anything not ticked is blocked).
+
+### Server functions
+| Function | JWT | Purpose |
+|---|---|---|
+| `workflow-runner` | off | Runs queued workflow runs (called by a database trigger). `{sweep:true}` with header `x-runner-secret` starts scheduled workflows and retries |
+| `ai-chat`, `ai-analyst` | on | AI assistant and analyst reports |
+| `email-send` | on | Sends a staff member's own mail through Resend |
+| `email-inbound` | off | Resend webhook (signature verified) delivering incoming mail |
+| `convert-lead` | on | Turns an agent lead into a client account and keeps the agent attached |
+
+### Secrets to set (Supabase dashboard → Edge Functions → Secrets)
+- `ANTHROPIC_API_KEY` (and optional `AI_MODEL`): switches the AI on. Without it the assistant says it is not set up and analyst reports show figures only.
+- `RESEND_WEBHOOK_SECRET`: from the Resend webhook (`whsec_...`).
+- `WORKFLOW_RUNNER_SECRET`: any long random string; needed only for scheduled workflows and automatic retries.
+- Optional: `MAIL_FROM_ADDRESS` (default `alerts@alerts.eatl.co.com`), `MAIL_REPLY_TO`.
+
+### Receiving mail
+In Resend, enable inbound email for the domain, then add a webhook to `https://<project>.supabase.co/functions/v1/email-inbound` for `email.received`, `email.delivered`, `email.bounced`. Mail addressed to a staff member's sign-in email lands in their Mail inbox; anything else goes to the Administrators.
+
+### Scheduled workflows and retries
+Run once in the SQL editor (replace the secret):
+```sql
+select cron.schedule('workflow-sweep', '* * * * *', $$
+  select net.http_post(url := '<project-url>/functions/v1/workflow-runner',
+    headers := '{"Content-Type":"application/json","x-runner-secret":"<WORKFLOW_RUNNER_SECRET>"}'::jsonb,
+    body := '{"sweep":true}'::jsonb) $$);
+```
+
+### Leads to clients
+An agent's lead has a **Convert to client** button (and Administrators have a Leads tab on the Agents page). Converting creates the client account, links the agent to it, and emails a set-password link. A conversion started by an agent waits for an Administrator's approval; one started by an Administrator is approved straight away. A lead cannot be marked "converted" by hand.
+
+### Assumptions to review
+Late after 08:30 (Africa/Accra); default leave days (Annual 15, Sick 10, Maternity 84, Paternity 5, Compassionate 5); the starting AI permissions per role (Access control tab); meetings use public Jitsi rooms with unguessable names.
