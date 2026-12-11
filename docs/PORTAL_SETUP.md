@@ -218,5 +218,10 @@ Administrators: **HR > Policy** sets the work start time (late cut-off), grace m
 ### Meetings (Jitsi)
 The public meet.jit.si service now makes the first person sign in (Google, GitHub or Facebook) before a room opens. For reliable staff and client calls, move to a hosted JaaS account, a self-hosted Jitsi, or LiveKit.
 
+### Broadcasts and agent resource requests
+- **Admin > Broadcasts** (Super Administrator and Administrator): write a message, choose who gets it (everyone, all staff, agents, clients, or any roles), pick a style, and choose pop-up, scrolling banner or both. Optional start and stop times. People who close it do not see it again, on any device. It also lands in their notification bell.
+- Agents can use **Resources > Request a resource**; the request appears under **Agents > Requests** for admins, who reply and mark it done.
+- Refreshing any `/agent/...` page used to show Netlify's 404; the `/agent` rewrites are now in `netlify.toml`.
+
 ### Assumptions to review
 Late after 08:30 (Africa/Accra); default leave days (Annual 15, Sick 10, Maternity 84, Paternity 5, Compassionate 5); the starting AI permissions per role (Access control tab); meetings use public Jitsi rooms with unguessable names (see Meetings note above); store roles (Team access) and reorder levels.

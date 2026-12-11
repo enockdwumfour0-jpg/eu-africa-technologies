@@ -218,13 +218,31 @@ export function AgentMessages() {
 }
 
 type Res = { id: string; title: string; description: string | null; category: string | null; storage_path: string; file_name: string; size_bytes: number; created_at: string }
+type ResReq = { id: string; title: string; details: string | null; status: string; response: string | null; created_at: string }
+function RequestResource({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { run, busy } = useAction(); const { session } = useAuth(); const [f, setF] = useState({ title: '', details: '' })
+  return (
+    <Modal title="Request a resource" onClose={onClose} small><form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(async () => { ok(await supabase.from('agent_resource_requests').insert({ agent_id: session!.user.id, title: clean(f.title), details: clean(f.details) || null })); onDone() }, 'Request sent to the office') }}>
+      <Field label="What do you need?"><input className="input" required maxLength={160} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. Solar price list for 2027" /></Field>
+      <Field label="Details (optional)"><textarea className="input min-h-20" maxLength={1000} value={f.details} onChange={(e) => setF({ ...f, details: e.target.value })} placeholder="Which product, which client, when you need it" /></Field>
+      <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy}>Send request</button></div></form></Modal>
+  )
+}
+
 export function AgentResources() {
+  const [ask, setAsk] = useState(false); const mine = useQuery(async () => ok(await supabase.from('agent_resource_requests').select('id, title, details, status, response, created_at').order('created_at', { ascending: false }).limit(30)) as ResReq[], [])
   const q = useQuery(async () => ok(await supabase.from('agent_resources').select('*').eq('published', true).order('created_at', { ascending: false })) as Res[], [])
   const [s, setS] = useState(''); const { toast } = useFeedback()
-  return (<><PageHeader title="Resources" sub="Brochures, price lists and other material from EU-AFRIC to help you sell." />
+  return (<><PageHeader title="Resources" sub="Brochures, price lists and other material from EU-AFRIC to help you sell." actions={<button className="btn-primary" onClick={() => setAsk(true)}><Plus size={16} />Request a resource</button>} />
     <div className="mb-3"><SearchBox value={s} onChange={setS} placeholder="Search resources" /></div>
     <Async q={q} empty={(d) => d.length === 0 && <EmptyState title="No resources yet" text="The office will add brochures and price lists here." />}>{(rows) => <Table rows={rows.filter((r) => matches(s, r.title, r.category, r.description))} cols={[
       { header: 'Resource', cell: (r) => <div><p className="font-semibold">{r.title}</p>{r.description && <p className="text-xs text-gray-500">{r.description}</p>}<p className="text-xs text-gray-400">{r.file_name} · {bytes(r.size_bytes)}</p></div> },
       { header: 'Category', cell: (r) => r.category ?? '—' }, { header: 'Added', cell: (r) => date(r.created_at) },
-      { header: '', cell: (r) => <button className="btn-ghost !p-1.5" title="Download" onClick={() => openFile('agent-resources', r.storage_path, r.file_name).catch(() => toast('Could not open the file', 'err'))}><Download size={15} /></button> }]} />}</Async></>)
+      { header: '', cell: (r) => <button className="btn-ghost !p-1.5" title="Download" onClick={() => openFile('agent-resources', r.storage_path, r.file_name).catch(() => toast('Could not open the file', 'err'))}><Download size={15} /></button> }]} />}</Async>
+    <section className="mt-8"><h2 className="mb-2 font-semibold">My requests</h2>
+      <Async q={mine} empty={(d) => d.length === 0 && <p className="text-sm text-gray-500">Can’t find a brochure, price list or form? Use “Request a resource” and the office will add it.</p>}>{(rows) => <Table rows={rows} cols={[
+        { header: 'Request', cell: (r) => <div><p className="font-semibold">{r.title}</p>{r.details && <p className="text-xs text-gray-500">{r.details}</p>}</div> },
+        { header: 'Sent', cell: (r) => date(r.created_at) }, { header: 'Status', cell: (r) => <Badge s={r.status} /> },
+        { header: 'Office reply', cell: (r) => r.response || '—' }]} />}</Async></section>
+    {ask && <RequestResource onClose={() => setAsk(false)} onDone={() => { setAsk(false); mine.reload() }} />}</>)
 }

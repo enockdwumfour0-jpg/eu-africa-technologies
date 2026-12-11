@@ -64,7 +64,7 @@ function StockTab({ a }: { a: Access }) {
           { header: 'Material', cell: (m) => <div><p className="font-semibold">{m.name}</p><p className="text-xs text-gray-500">{m.category || '—'}</p></div> },
           { header: 'On hand', cell: (m) => <b>{n(m.on_hand)} {m.unit}</b> }, { header: 'Reserved', cell: (m) => n(m.reserved) }, { header: 'Available', cell: (m) => n(m.available) },
           { header: 'Reorder at', cell: (m) => n(m.reorder_level) },
-          { header: 'Status', cell: (m) => !m.active ? <Badge s="inactive" /> : lowStock(m) ? <Badge s="low" text="Low stock" /> : <Badge s="ok" text="In stock" /> },
+          { header: 'Status', cell: (m) => !m.active ? <Badge s="inactive" /> : lowStock(m) ? <Badge s="failed" text="Low stock" /> : <Badge s="ok" text="In stock" /> },
           { header: '', cell: (m) => <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>{keeper && <button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => setRecv(m)}>Receive</button>}
             {keeper && <button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => setRet(m)}>Return</button>}
             {keeper && <button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => setEdit(m)}>Edit</button>}

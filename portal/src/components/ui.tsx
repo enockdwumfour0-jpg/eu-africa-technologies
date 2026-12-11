@@ -149,7 +149,7 @@ const STATUS_TONE: Record<string, string> = {
   assigned: 'gold', accepted: 'blue', reviewed: 'green', present: 'green', late: 'gold', absent: 'red', half_day: 'gold', on_leave: 'blue', holiday: 'grey',
   queued: 'gold', running: 'blue', retrying: 'blue', succeeded: 'green', failed: 'red', skipped: 'grey', ignored: 'grey', ready: 'green', in_review: 'blue',
   scheduled: 'blue', live: 'green', ended: 'grey', sent: 'green', delivered: 'green', received: 'blue', bounced: 'red', tentative: 'gold', declined: 'red',
-  low: 'grey', normal: 'blue', high: 'gold', urgent: 'red', inside: 'green', outside: 'red',
+  fulfilled: 'green', ok: 'green', stopped: 'grey', low: 'grey', normal: 'blue', high: 'gold', urgent: 'red', inside: 'green', outside: 'red',
 }
 export const Badge = ({ s, text }: { s: string; text?: string }) => (
   <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONES[STATUS_TONE[s] ?? 'grey']}`}>{text ?? label(s)}</span>
