@@ -185,7 +185,7 @@ Database: migrations `20261210000100` to `20261210000600`. Everything is protect
 | `convert-lead` | on | Turns an agent lead into a client account and keeps the agent attached |
 
 ### Secrets to set (Supabase dashboard → Edge Functions → Secrets)
-- `ANTHROPIC_API_KEY` (and optional `AI_MODEL`): switches the AI on. Without it the assistant says it is not set up and analyst reports show figures only.
+- `GROQ_API_KEY` (optional `AI_MODEL`, default `llama-3.3-70b-versatile`): switches the AI on. Enter it in the Supabase dashboard (Edge Functions > Secrets), never in chat or code. Without it the assistant says it is not set up and analyst reports show figures only.
 - `RESEND_WEBHOOK_SECRET`: from the Resend webhook (`whsec_...`).
 - `WORKFLOW_RUNNER_SECRET`: any long random string; needed only for scheduled workflows and automatic retries.
 - Optional: `MAIL_FROM_ADDRESS` (default `alerts@alerts.eatl.co.com`), `MAIL_REPLY_TO`.
@@ -205,5 +205,18 @@ select cron.schedule('workflow-sweep', '* * * * *', $$
 ### Leads to clients
 An agent's lead has a **Convert to client** button (and Administrators have a Leads tab on the Agents page). Converting creates the client account, links the agent to it, and emails a set-password link. A conversion started by an agent waits for an Administrator's approval; one started by an Administrator is approved straight away. A lead cannot be marked "converted" by hand.
 
+### Materials and stock (`/admin/materials`)
+Flow: storekeeper records stock received, a site supervisor requests materials for a site, a manager approves (or rejects with a reason), the storekeeper issues, and issued quantities come off stock. Stock changes only through database functions and every change is kept in a permanent history.
+- Managers: Super Administrator, Administrator, Project Manager. Accountants can view and see reports.
+- Storekeepers and site supervisors are chosen in the **Team access** tab (Administrators). They are not login roles.
+- Set each material's low-stock alert level; the seeded materials (cement, iron rods, sand, blocks, roofing sheets, tiles) start at 0 (no alert).
+- Add your work sites in the Sites tab before supervisors can request.
+
+### HR policy
+Administrators: **HR > Policy** sets the work start time (late cut-off), grace minutes, and the days per year for each leave type. Changing days updates this year's balances that were still at the old default.
+
+### Meetings (Jitsi)
+The public meet.jit.si service now makes the first person sign in (Google, GitHub or Facebook) before a room opens. For reliable staff and client calls, move to a hosted JaaS account, a self-hosted Jitsi, or LiveKit.
+
 ### Assumptions to review
-Late after 08:30 (Africa/Accra); default leave days (Annual 15, Sick 10, Maternity 84, Paternity 5, Compassionate 5); the starting AI permissions per role (Access control tab); meetings use public Jitsi rooms with unguessable names.
+Late after 08:30 (Africa/Accra); default leave days (Annual 15, Sick 10, Maternity 84, Paternity 5, Compassionate 5); the starting AI permissions per role (Access control tab); meetings use public Jitsi rooms with unguessable names (see Meetings note above); store roles (Team access) and reorder levels.

@@ -1,6 +1,6 @@
 // AI Analyst: turns a queued ai_analyst_reports row into figures plus a written analysis.
 // The figures are computed here from the database using the CALLER's session (row-level security still
-// applies), then Claude writes the narrative from those figures only. Without ANTHROPIC_API_KEY the report
+// applies), then the model (Groq) writes the narrative from those figures only. Without GROQ_API_KEY the report
 // is still produced with figures and no narrative.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -14,7 +14,7 @@ const reply = (req: Request, o: unknown, status = 200) => new Response(JSON.stri
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // deno-lint-ignore no-explicit-any
 type Any = any;
-const CAP: Record<string, string> = { attendance: "read_attendance", field_ops: "read_field_ops", leave: "read_leave", finance: "read_finance", workflow: "run_workflow" };
+const CAP: Record<string, string> = { attendance: "read_attendance", field_ops: "read_field_ops", leave: "read_leave", finance: "read_finance", workflow: "run_workflow", materials: "read_materials" };
 const count = (rows: Any[], key: string) => rows.reduce((m: Any, r) => { const k = String(r[key] ?? "none"); m[k] = (m[k] ?? 0) + 1; return m; }, {});
 const sum = (rows: Any[], key: string) => Math.round(rows.reduce((s, r) => s + Number(r[key] ?? 0), 0) * 100) / 100;
 
@@ -63,6 +63,19 @@ async function collect(ub: Any, type: string, from: string, to: string): Promise
     return { projects: rows.length, by_status: count(rows, "status"), avg_progress_pct: rows.length ? Math.round(sum(rows, "progress") / rows.length) : 0,
       past_estimated_completion: rows.filter((x: Any) => x.estimated_completion && x.status === "active" && new Date(x.estimated_completion) < new Date()).length };
   }
+  if (type === "materials") {
+    const [s, m, q] = await Promise.all([
+      ub.from("material_stock").select("name,unit,on_hand,reorder_level").eq("active", true).limit(500),
+      ub.from("stock_movements").select("kind,quantity,materials(name,unit),work_sites(name)").gte("created_at", from).lte("created_at", toEnd).limit(5000),
+      ub.from("material_requests").select("status").gte("created_at", from).lte("created_at", toEnd).limit(5000),
+    ]);
+    const mv = m.data ?? [];
+    const by = (kind: string, key: (x: Any) => string) => { const o: Any = {}; for (const x of mv.filter((y: Any) => y.kind === kind)) { const k = key(x); o[k] = Math.round(((o[k] ?? 0) + Math.abs(Number(x.quantity))) * 1000) / 1000; } return o; };
+    return { materials: (s.data ?? []).length,
+      low_stock: (s.data ?? []).filter((x: Any) => Number(x.on_hand) <= Number(x.reorder_level)).map((x: Any) => ({ name: x.name, on_hand: x.on_hand, reorder_level: x.reorder_level, unit: x.unit })),
+      received_in_period: by("receive", (x) => x.materials?.name ?? "?"), issued_in_period: by("issue", (x) => x.materials?.name ?? "?"),
+      issued_by_site: by("issue", (x) => x.work_sites?.name ?? "?"), requests: (q.data ?? []).length, requests_by_status: count(q.data ?? [], "status") };
+  }
   if (type === "workflow") {
     const [r, f] = await Promise.all([
       ub.from("workflow_runs").select("status,trigger_source,attempt").gte("created_at", from).lte("created_at", toEnd).limit(5000),
@@ -93,7 +106,7 @@ Deno.serve(async (req) => {
   if (!can) return fail("Your role is not allowed to generate AI reports.");
   const { data: roleRow } = await ub.from("user_roles").select("role").eq("user_id", u.user.id).maybeSingle();
 
-  const types = rep.report_type === "custom" ? ["attendance", "field_ops", "leave", "finance", "projects"] : [rep.report_type];
+  const types = rep.report_type === "custom" ? ["attendance", "field_ops", "leave", "finance", "projects", "materials"] : [rep.report_type];
   const today = new Date().toISOString().slice(0, 10);
   const to = rep.period_end ?? today;
   const from = rep.period_start ?? new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
@@ -115,21 +128,21 @@ Deno.serve(async (req) => {
   if (!Object.keys(metrics).length) return fail(`Your role is not allowed to analyse: ${skipped.join(", ")}.`);
 
   let narrative: Any = null; let model: string | null = null; let note = "";
-  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  const key = Deno.env.get("GROQ_API_KEY");
   if (key) {
-    model = Deno.env.get("AI_MODEL") || "claude-sonnet-5-5";
+    model = Deno.env.get("AI_MODEL") || "llama-3.3-70b-versatile";
     const question = rep.params?.question ? String(rep.params.question).slice(0, 500) : "";
     const prompt = `You are the business analyst for EU-AFRIC Technologies Ltd (Ghana). Period ${from} to ${to}. Report: "${rep.title}".${question ? ` The reader also asks: "${question}"` : ""}
 Below are figures computed from the company database (JSON). Use ONLY these figures; never invent numbers. If data is thin or empty, say so.
 Reply with JSON only: {"summary": "2-3 sentence overview", "highlights": ["..."], "risks": ["..."], "recommendations": ["..."]}
 ${JSON.stringify(metrics).slice(0, 30000)}`;
     try {
-      const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model, max_tokens: 1500, messages: [{ role: "user", content: prompt }] }) });
-      if (r.ok) { const d = await r.json(); const txt = (d.content ?? []).map((x: Any) => x.text ?? "").join(""); const m = txt.match(/\{[\s\S]*\}/); if (m) narrative = JSON.parse(m[0]); }
+      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: JSON.stringify({ model, max_tokens: 1500, temperature: 0.2, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] }) });
+      if (r.ok) { const d = await r.json(); const txt = String(d.choices?.[0]?.message?.content ?? ""); const m = txt.match(/\{[\s\S]*\}/); if (m) narrative = JSON.parse(m[0]); }
       else note = `AI narrative unavailable (${r.status}).`;
     } catch { note = "AI narrative unavailable."; }
-  } else note = "AI narrative is off: the ANTHROPIC_API_KEY secret is not set. Figures are still shown.";
+  } else note = "AI narrative is off: the GROQ_API_KEY secret is not set. Figures are still shown.";
 
   const summary = narrative?.summary ?? note ?? "";
   await sb.from("ai_analyst_reports").update({ status: "ready", summary, model, completed_at: new Date().toISOString(), period_start: from, period_end: to,

@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { Banknote, BarChart3, CalendarDays, HardDrive, Mail as MailIcon, MapPin, Sparkles, UserCheck, Video, Workflow, Briefcase, Handshake, Target, Upload, FileText, FolderKanban, Globe, Inbox, LayoutDashboard, MessageSquare, Settings, Users, UserRound } from 'lucide-react'
+import { Banknote, Boxes, BarChart3, CalendarDays, HardDrive, Mail as MailIcon, MapPin, Sparkles, UserCheck, Video, Workflow, Briefcase, Handshake, Target, Upload, FileText, FolderKanban, Globe, Inbox, LayoutDashboard, MessageSquare, Settings, Users, UserRound } from 'lucide-react'
 import ProtectedRoute from './auth/ProtectedRoute'
 import { useAuth } from './auth/AuthContext'
 import { homeFor, type Role } from './lib/roles'
@@ -37,6 +37,7 @@ import AiHub from './pages/staff/AiHub'
 import CalendarPage from './pages/staff/CalendarPage'
 import MailPage from './pages/staff/Mail'
 import Meetings from './pages/staff/Meetings'
+import Materials from './pages/staff/Materials'
 import { AgentClientDetail, AgentClients, AgentCommission, AgentFiles, AgentLeads, AgentMessages, AgentOverview, AgentProfile, AgentProjects, AgentResources } from './pages/agent/Agent'
 
 const CLIENT_NAV: NavItem[] = [
@@ -68,6 +69,7 @@ const ADMIN_NAV: (NavItem & { roles: Role[] })[] = [
   { to: '/admin/calendar', label: 'Calendar', icon: CalendarDays, roles: ALL },
   { to: '/admin/mail', label: 'Mail', icon: MailIcon, roles: ALL },
   { to: '/admin/meetings', label: 'Meetings', icon: Video, roles: ALL },
+  { to: '/admin/materials', label: 'Materials', icon: Boxes, roles: ALL },
   { to: '/admin/workflows', label: 'Workflows', icon: Workflow, roles: ['super_admin', 'admin'] },
   { to: '/admin/ai', label: 'AI', icon: Sparkles, roles: ALL },
   { to: '/admin/settings', label: 'Settings', icon: Settings, roles: ['super_admin', 'admin'] },
@@ -151,6 +153,7 @@ export default function App() {
           <Route path="calendar" element={<Only roles={only('/admin/calendar')}><CalendarPage /></Only>} />
           <Route path="mail" element={<Only roles={only('/admin/mail')}><MailPage /></Only>} />
           <Route path="meetings" element={<Only roles={only('/admin/meetings')}><Meetings /></Only>} />
+          <Route path="materials" element={<Only roles={only('/admin/materials')}><Materials /></Only>} />
           <Route path="workflows" element={<Only roles={only('/admin/workflows')}><Workflows /></Only>} />
           <Route path="ai" element={<Only roles={only('/admin/ai')}><AiHub /></Only>} />
           <Route path="settings" element={<Only roles={only('/admin/settings')}><AdminSettings /></Only>} />

@@ -16,7 +16,7 @@ type ReportContent = { metrics: Record<string, unknown>; narrative: { summary?: 
 type Rule = { role: string; capability: string; allowed: boolean; scope: string }
 type Denial = { id: string; user_id: string | null; capability: string; requested_action: string | null; reason: string | null; created_at: string }
 
-const CAPS: [string, string][] = [['read_attendance', 'Read attendance'], ['read_leave', 'Read leave'], ['read_field_ops', 'Read field operations'], ['read_drive', 'Search Drive'], ['read_finance', 'Read finance'],
+const CAPS: [string, string][] = [['read_attendance', 'Read attendance'], ['read_leave', 'Read leave'], ['read_field_ops', 'Read field operations'], ['read_drive', 'Search Drive'], ['read_finance', 'Read finance'], ['read_materials', 'Read materials stock'],
   ['run_workflow', 'Start workflows'], ['send_email', 'Draft email'], ['create_calendar_event', 'Create calendar events'], ['generate_report', 'Generate analyst reports']]
 
 export default function AiHub() {
@@ -74,7 +74,7 @@ const Bubble = ({ mine, children }: { mine?: boolean; children: ReactNode }) => 
   <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}><p className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm shadow-sm ${mine ? 'bg-brand-green text-white' : 'bg-white text-brand-black'}`}>{children}</p></div>
 )
 
-const TYPES = [['attendance', 'Attendance'], ['field_ops', 'Field operations'], ['leave', 'Leave'], ['finance', 'Finance'], ['projects', 'Projects'], ['workflow', 'Workflows'], ['custom', 'Overview (everything I may access)']]
+const TYPES = [['attendance', 'Attendance'], ['field_ops', 'Field operations'], ['leave', 'Leave'], ['finance', 'Finance'], ['projects', 'Projects'], ['workflow', 'Workflows'], ['materials', 'Materials and stock'], ['custom', 'Overview (everything I may access)']]
 function Analyst() {
   const { session } = useAuth()
   const q = useQuery(async () => ok(await supabase.from('ai_analyst_reports').select('*').order('created_at', { ascending: false }).limit(50)) as Report[], [])

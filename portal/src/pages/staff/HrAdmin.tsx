@@ -16,17 +16,18 @@ const hm = (m: number | null) => (m == null ? '—' : `${Math.floor(m / 60)}h ${
 const time = (d: string | null) => (d ? new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' }) : '—')
 
 export default function HrAdmin() {
-  const [sp, setSp] = useSearchParams(); const tab = sp.get('tab') ?? 'leave'
+  const [sp, setSp] = useSearchParams(); const tab = sp.get('tab') ?? 'leave'; const { role } = useAuth(); const admin = role === 'super_admin' || role === 'admin'
   const staff = useStaff(); const names = useMemo(() => Object.fromEntries((staff.data ?? []).map((s) => [s.id, s.full_name])), [staff.data])
   const set = (t: string) => { sp.set('tab', t); setSp(sp, { replace: true }) }
   return (
     <>
       <PageHeader title="HR and attendance" sub="Approve leave, check attendance, manage employee records and requests." />
-      <Tabs tabs={[{ id: 'leave', label: 'Leave' }, { id: 'attendance', label: 'Attendance' }, { id: 'employees', label: 'Employees' }, { id: 'requests', label: 'Requests' }]} value={tab} onChange={set} />
+      <Tabs tabs={[{ id: 'leave', label: 'Leave' }, { id: 'attendance', label: 'Attendance' }, { id: 'employees', label: 'Employees' }, { id: 'requests', label: 'Requests' }, ...(admin ? [{ id: 'policy', label: 'Policy' }] : [])]} value={tab} onChange={set} />
       {tab === 'leave' && <LeaveTab names={names} />}
       {tab === 'attendance' && <AttendanceTab names={names} />}
       {tab === 'employees' && <EmployeesTab names={names} />}
       {tab === 'requests' && <RequestsTab names={names} />}
+      {tab === 'policy' && admin && <PolicyTab />}
     </>
   )
 }
@@ -136,5 +137,39 @@ function RequestsTab({ names }: { names: Record<string, string> }) {
         options={[['approved', 'Approve'], ['in_review', 'Start review'], ['completed', 'Mark completed'], ['rejected', 'Reject']]} note={open.review_note ?? ''} canDecide={['pending', 'in_review'].includes(open.status)}
         onClose={() => setOpen(null)} onSave={async (status, note) => { ok(await supabase.from('employee_requests').update({ status, review_note: clean(note) || null, reviewed_by: (await supabase.auth.getUser()).data.user?.id, reviewed_at: new Date().toISOString() }).eq('id', open.id)); setOpen(null); q.reload() }} />}
     </>
+  )
+}
+
+type LType = { id: string; code: string; name: string; days_per_year: number; paid: boolean; active: boolean }
+function PolicyTab() {
+  const { session } = useAuth(); const { run, busy } = useAction()
+  const hr = useQuery(async () => ok(await supabase.from('app_settings').select('value').eq('key', 'hr').maybeSingle()) as { value: { work_start?: string; late_grace_minutes?: number } } | null, [])
+  const lt = useQuery(async () => ok(await supabase.from('leave_types').select('id, code, name, days_per_year, paid, active').order('name')) as LType[], [])
+  const [start, setStart] = useState<string | null>(null); const [grace, setGrace] = useState<string | null>(null)
+  const [nn, setNn] = useState(''); const [nd, setNd] = useState('0')
+  const startV = start ?? hr.data?.value?.work_start ?? '08:30'; const graceV = grace ?? String(hr.data?.value?.late_grace_minutes ?? 0)
+  const saveHr = () => run(async () => { ok(await supabase.from('app_settings').upsert({ key: 'hr', value: { work_start: startV.slice(0, 5), late_grace_minutes: Math.max(0, Math.min(120, Math.round(Number(graceV) || 0))) }, updated_by: session!.user.id })); hr.reload() }, 'Saved. It applies to clock-ins from now on.')
+  const upd = (t: LType, patch: Partial<LType>) => run(async () => { ok(await supabase.from('leave_types').update(patch).eq('id', t.id)); lt.reload() }, 'Saved')
+  const add = () => run(async () => {
+    const name = clean(nn); if (!name) throw new Error('Give the leave type a name')
+    ok(await supabase.from('leave_types').insert({ name, code: name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'leave', days_per_year: Math.max(0, Math.min(366, Number(nd) || 0)) })); setNn(''); setNd('0'); lt.reload()
+  }, 'Leave type added')
+  return (
+    <div className="space-y-6">
+      <section className="card max-w-xl space-y-3"><h2 className="font-semibold">Working hours</h2>
+        <p className="text-sm text-gray-600">Staff who clock in after this time are marked late.</p>
+        <div className="grid gap-3 sm:grid-cols-2"><Field label="Work starts at"><input className="input" type="time" value={startV} onChange={(e) => setStart(e.target.value)} /></Field>
+          <Field label="Grace period (minutes)" hint="0 to 120"><input className="input" type="number" min={0} max={120} value={graceV} onChange={(e) => setGrace(e.target.value)} /></Field></div>
+        <button className="btn-primary" disabled={busy} onClick={saveHr}>Save</button></section>
+      <section><h2 className="mb-1 font-semibold">Leave types and days per year</h2>
+        <p className="mb-3 text-sm text-gray-600">Changing the days updates this year's balances that still hold the old standard amount. Balances you set by hand for a person are kept.</p>
+        <Async q={lt}>{(d) => <div className="overflow-x-auto rounded-xl border bg-white"><table className="w-full min-w-[34rem] text-left text-sm"><thead className="bg-brand-grey text-xs uppercase text-gray-500"><tr><th className="px-3 py-2">Leave type</th><th className="px-3 py-2">Days per year</th><th className="px-3 py-2">Paid</th><th className="px-3 py-2">In use</th></tr></thead>
+          <tbody className="divide-y">{d.map((t) => <tr key={t.id}><td className="px-3 py-2 font-semibold">{t.name}</td>
+            <td className="px-3 py-2"><input className="input !w-24 !py-1" type="number" min={0} max={366} step="0.5" defaultValue={t.days_per_year} onBlur={(e) => { const v = Math.max(0, Math.min(366, Number(e.target.value))); if (Number.isFinite(v) && v !== Number(t.days_per_year)) upd(t, { days_per_year: v }) }} aria-label={`Days per year for ${t.name}`} /></td>
+            <td className="px-3 py-2"><input type="checkbox" checked={t.paid} onChange={(e) => upd(t, { paid: e.target.checked })} aria-label={`${t.name} is paid`} /></td>
+            <td className="px-3 py-2"><input type="checkbox" checked={t.active} onChange={(e) => upd(t, { active: e.target.checked })} aria-label={`${t.name} is available`} /></td></tr>)}</tbody></table></div>}</Async>
+        <div className="mt-3 flex flex-wrap items-end gap-2"><Field label="New leave type"><input className="input" maxLength={60} value={nn} onChange={(e) => setNn(e.target.value)} /></Field>
+          <Field label="Days per year"><input className="input !w-28" type="number" min={0} max={366} value={nd} onChange={(e) => setNd(e.target.value)} /></Field><button className="btn-ghost" disabled={busy} onClick={add}>Add</button></div></section>
+    </div>
   )
 }
