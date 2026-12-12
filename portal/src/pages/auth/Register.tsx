@@ -6,12 +6,15 @@ import { clean } from '../../lib/format'
 import AuthLayout from './AuthLayout'
 import { Field } from '../../components/ui'
 import { PWNED_MESSAGE, isPwned, passwordIssue, strength } from './password'
+import { IdentityFields } from '../../components/Identity'
+import { emptyIdentity, identityIssue, type Identity } from '../../lib/identity'
 
 export default function Register() {
-  const [f, setF] = useState({ full_name: '', email: '', phone: '', company: '', address: '', notes: '', password: '', confirm: '', website: '', code: '' })
+  const [f, setF] = useState({ full_name: '', email: '', phone: '', company: '', notes: '', password: '', confirm: '', website: '', code: '' })
   const [params] = useSearchParams()
   const tidy = (v: string) => v.replace(/[^A-Za-z0-9]/g, '').slice(0, 12).toUpperCase()
   const linkRef = tidy(params.get('ref') ?? '')
+  const [idn, setIdn] = useState<Identity>(emptyIdentity)
   const [agree, setAgree] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -26,6 +29,7 @@ export default function Register() {
     const name = clean(f.full_name), phone = clean(f.phone)
     if (name.length < 2) return setErr('Please enter your full name.')
     if (!/^[+\d][\d\s()-]{6,}$/.test(phone)) return setErr('Enter a valid phone number.')
+    const ii = identityIssue(idn); if (ii) return setErr(ii)
     const pw = passwordIssue(f.password); if (pw) return setErr(pw)
     if (f.password !== f.confirm) return setErr('Passwords do not match.')
     if (!agree) return setErr('Please accept the privacy policy and terms.')
@@ -35,7 +39,7 @@ export default function Register() {
       email: f.email.trim(), password: f.password,
       options: {
         emailRedirectTo: window.location.origin + '/login',
-        data: { full_name: name, phone, company: clean(f.company), address: clean(f.address), notes: clean(f.notes), ...(ref ? { agent_code: ref } : {}) },
+        data: { full_name: name, phone, company: clean(f.company), address: clean(idn.residential_address), ...idn, notes: clean(f.notes), ...(ref ? { agent_code: ref } : {}) },
       },
     })
     setBusy(false)
@@ -62,10 +66,9 @@ export default function Register() {
           <Field label="Phone *"><input className="input" type="tel" autoComplete="tel" required maxLength={40} value={f.phone} onChange={set('phone')} /></Field>
         </div>
         <Field label="Email address *"><input className="input" type="email" autoComplete="email" required maxLength={160} value={f.email} onChange={set('email')} /></Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Company (optional)"><input className="input" autoComplete="organization" maxLength={160} value={f.company} onChange={set('company')} /></Field>
-          <Field label="Address (optional)"><input className="input" autoComplete="street-address" maxLength={300} value={f.address} onChange={set('address')} /></Field>
-        </div>
+        <Field label="Company (optional)"><input className="input" autoComplete="organization" maxLength={160} value={f.company} onChange={set('company')} /></Field>
+        <div className="rounded-lg border border-gray-200 p-4"><p className="mb-3 text-sm font-semibold text-gray-800">Identity details (required)</p><div className="space-y-4"><IdentityFields v={idn} set={setIdn} /></div>
+          <p className="mt-3 text-xs text-gray-500">We use these details to verify who you are. Only you and EU-AFRIC administrators can see them.</p></div>
         <Field label="Agent referral code (optional)" hint={linkRef ? 'Applied from your referral link.' : 'If an agent gave you a code, enter it here.'}><input className="input uppercase" maxLength={12} autoComplete="off" readOnly={!!linkRef} value={linkRef || f.code} onChange={set('code')} /></Field>
         <Field label="What do you need from us? (optional)"><textarea className="input" rows={2} maxLength={1000} value={f.notes} onChange={set('notes')} /></Field>
         <Field label="Password *" hint="At least 10 characters, with letters and numbers.">

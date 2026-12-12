@@ -42,17 +42,20 @@ export default function AdminAgents() {
   </>)
 }
 
+import { IdentityFields, IdentityView } from '../../components/Identity'
+import { emptyIdentity, identityIssue, type Identity } from '../../lib/identity'
 function NewAgent({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ full_name: '', email: '', phone: '', agency: '', agent_type: 'real_estate_agent', default_rate: '5' }); const { run, busy } = useAction()
+  const [f, setF] = useState({ full_name: '', email: '', phone: '', agency: '', agent_type: 'real_estate_agent', default_rate: '5' }); const [idn, setIdn] = useState<Identity>(emptyIdentity); const { run, busy } = useAction()
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const submit = async (e: FormEvent) => { e.preventDefault()
-    const d = await run(async () => { const { data, error } = await supabase.functions.invoke('admin-create-agent', { body: { ...f, full_name: clean(f.full_name), email: f.email.trim(), phone: clean(f.phone), agency: clean(f.agency), default_rate: num(f.default_rate) } })
+    const d = await run(async () => { const bad = identityIssue(idn); if (bad) throw new Error(bad); const { data, error } = await supabase.functions.invoke('admin-create-agent', { body: { ...f, identity: idn, full_name: clean(f.full_name), email: f.email.trim(), phone: clean(f.phone), agency: clean(f.agency), default_rate: num(f.default_rate) } })
       if (error) { let m = error.message; try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) m = j.error } catch { /* ignore */ } throw new Error(m) }
       if (data?.error) throw new Error(data.error) }, 'Agent account created. A password-setup email was sent.'); if (d) onDone() }
   return <Modal title="Create agent account" onClose={onClose} small><form onSubmit={submit} className="space-y-4">
     <Field label="Full name"><input className="input" required maxLength={120} value={f.full_name} onChange={set('full_name')} /></Field>
     <div className="grid gap-4 sm:grid-cols-2"><Field label="Email"><input className="input" type="email" required value={f.email} onChange={set('email')} /></Field><Field label="Phone"><input className="input" maxLength={40} value={f.phone} onChange={set('phone')} /></Field></div>
     <div className="grid gap-4 sm:grid-cols-2"><Field label="Type"><select className="input" value={f.agent_type} onChange={set('agent_type')}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field><Field label="Agency / company"><input className="input" maxLength={160} value={f.agency} onChange={set('agency')} /></Field></div>
+    <p className="text-sm font-semibold text-gray-800">Identity details (required)</p><IdentityFields v={idn} set={setIdn} />
     <Field label="Standard commission rate (%)" hint="Applies to every payment unless a product rate is set later."><input className="input" type="number" min="0" max="100" step="0.01" required value={f.default_rate} onChange={set('default_rate')} /></Field>
     <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy}>Create</button></div></form></Modal>
 }
@@ -76,6 +79,7 @@ export function AgentDetail() {
           {canEdit && (a.status === 'active' ? <button className="btn-ghost" onClick={async () => { if (await confirm({ title: 'Suspend this agent?', text: 'They lose dashboard access. Commission already earned is kept.', action: 'Suspend', danger: true })) upd({ status: 'suspended' }, 'Agent suspended') }}>Suspend</button> : <button className="btn-primary" onClick={() => upd({ status: 'active' }, 'Agent activated')}>Activate</button>)}
           {canEdit && <button className="btn-ghost text-red-600" title="Delete agent" onClick={async () => { if (await confirm({ title: `Delete ${a.profiles?.full_name || 'this agent'}?`, text: (b.owed > 0 ? `They are still owed ${ghs(b.owed)} in commission; settle it first if needed. ` : '') + 'Their personal details are erased and they can no longer sign in. Commission records are kept without their name. Their clients stay with EU-AFRIC. This cannot be undone.', action: 'Delete agent', danger: true })) { const d = await run(async () => { await deleteAccount(a.user_id) }, 'Agent deleted'); if (d) nav('/admin/agents') } }}><Trash2 size={15} />Delete</button>}
           <button className="btn-primary" disabled={b.owed <= 0} onClick={() => setPay(true)}>Record payout</button></div>} />
+        <IdentityView userId={a.user_id} />
         <div className="mb-4 grid gap-3 sm:grid-cols-4"><StatCard label="Earned" value={ghs(b.earned)} tone="grey" /><StatCard label="Paid" value={ghs(b.paid)} /><StatCard label="Owed" value={ghs(b.owed)} tone="gold" /><StatCard label="Standard rate" value={a.default_rate + '%'} tone="grey" /></div>
         <p className="mb-3 text-sm text-gray-600">{a.profiles?.email}{a.profiles?.phone ? ` · ${a.profiles.phone}` : ''} · <Badge s={a.status} /> · Payout details: {a.payout_details || 'not provided yet'}</p>
         <button className="btn-ghost mb-3 !py-1 text-xs" onClick={() => navigator.clipboard.writeText(`${window.location.origin}/register?ref=${a.code}`).then(() => toast('Referral link copied'), () => toast('Could not copy', 'err'))}><Copy size={13} />Copy referral link</button>

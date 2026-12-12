@@ -8,6 +8,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { deleteAccount } from '../../lib/deleteAccount'
 import { PWNED_MESSAGE, isPwned, passwordIssue } from '../auth/password'
 import type { Client, Profile } from '../../lib/types'
+import { MyIdentity } from '../../components/Identity'
 
 export default function ClientProfile() {
   const { session } = useAuth()
@@ -16,7 +17,7 @@ export default function ClientProfile() {
     const [p, c] = await Promise.all([supabase.from('profiles').select('*').eq('id', uid).maybeSingle(), supabase.from('clients').select('*').maybeSingle()])
     return { p: ok(p) as Profile, c: ok(c) as Client | null }
   }, [uid])
-  return (<><PageHeader title="My profile" sub="Manage your contact details, password and notifications." /><Async q={q}>{({ p, c }) => <Forms p={p} c={c} reload={q.reload} />}</Async></>)
+  return (<><PageHeader title="My profile" sub="Manage your contact details, password and notifications." /><Async q={q}>{({ p, c }) => <Forms p={p} c={c} reload={q.reload} />}</Async><MyIdentity uid={uid} /></>)
 }
 
 function Forms({ p, c, reload }: { p: Profile; c: Client | null; reload: () => void }) {

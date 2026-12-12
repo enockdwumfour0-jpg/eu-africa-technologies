@@ -9,6 +9,7 @@ import { ACCEPT, checkFile, openFile, upload } from '../../lib/files'
 import { bytes, clean, date, ghs, label } from '../../lib/format'
 import { exportCsv, type Col } from '../../lib/export'
 import type { Doc, Project } from '../../lib/types'
+import { MyIdentity } from '../../components/Identity'
 
 type Overview = { clients: number; active_clients: number; active_projects: number; leads_open: number; earned: number; paid: number; pending: number; month_earned: number; month_collected: number; target: number | null; bonus_now: number; next_min: number | null; next_bonus: number | null }
 type CRow = { client_id: string; name: string; company: string | null; phone: string | null; account_status: string; joined: string; projects: number; active_projects: number; invoiced: number; paid: number; outstanding: number; commission: number }
@@ -194,7 +195,7 @@ export function AgentCommission() {
 }
 
 export function AgentProfile() {
-  const me = useMe(); const rates = useQuery(async () => ok(await supabase.from('agent_rates').select('id, product, rate').order('product')) as { id: string; product: string; rate: number }[], [])
+  const { session } = useAuth(); const me = useMe(); const rates = useQuery(async () => ok(await supabase.from('agent_rates').select('id, product, rate').order('product')) as { id: string; product: string; rate: number }[], [])
   const [f, setF] = useState<{ agency: string; payout: string } | null>(null); const { run, busy } = useAction()
   return (<><PageHeader title="My profile" sub="Your referral link, payout details and commission rates." />
     <Async q={me}>{(a) => !a ? <p>Agent record not found.</p> : (() => { const v = f ?? { agency: a.agency ?? '', payout: a.payout_details ?? '' }; return (<div className="grid gap-5 lg:grid-cols-2">
@@ -204,7 +205,7 @@ export function AgentProfile() {
       <section className="card lg:col-span-2"><h2 className="mb-3 font-semibold">Details</h2><form className="grid gap-4 sm:grid-cols-2" onSubmit={async (e) => { e.preventDefault(); await run(async () => { ok(await supabase.rpc('update_my_agent_details', { p_agency: clean(v.agency), p_payout_details: clean(v.payout) })) }, 'Details saved'); me.reload() }}>
         <Field label="Agency / company"><input className="input" maxLength={160} value={v.agency} onChange={(e) => setF({ ...v, agency: e.target.value })} /></Field>
         <Field label="Payout details" hint="Mobile money number or bank account the office should pay commission to."><textarea className="input" rows={2} maxLength={500} value={v.payout} onChange={(e) => setF({ ...v, payout: e.target.value })} /></Field>
-        <div className="sm:col-span-2 flex justify-end"><button className="btn-primary" disabled={busy}>Save</button></div></form></section></div>) })()}</Async></>)
+        <div className="sm:col-span-2 flex justify-end"><button className="btn-primary" disabled={busy}>Save</button></div></form></section></div>) })()}</Async><MyIdentity uid={session!.user.id} /></>)
 }
 
 export function AgentMessages() {

@@ -9,7 +9,7 @@ update public.land_listings set plot_size = '90 x 80' where plot_size is null an
 insert into public.land_listings (name, region, plots, price_ghs, map_coords, note, status, featured, published, sort_order, plot_size)
 select 'Asenema (Okere District)', 'Eastern', 66, 95000, '6.0483,-0.1078',
   'About 1.8 hours from Accra International Airport. 10 minutes from Safari Valley Resort, walking distance from Asenema waterfalls and a 5-minute walk from the main road. Map pin shows the waterfall.',
-  'available', true, true, 5, null
+  'available', true, true, 5, '70 x 100'
 where not exists (select 1 from public.land_listings where name = 'Asenema (Okere District)');
 
 -- Adukrom, Aburi area (11 acres, price on request).

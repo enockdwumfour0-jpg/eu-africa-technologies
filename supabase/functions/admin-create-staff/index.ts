@@ -42,6 +42,29 @@ async function sendWelcome(sb: any, email: string, name: string, what: string): 
   return r.ok;
 }
 
+
+// ---- Identity details (Ghana Card, address, next of kin): required for every account created here.
+const CARD_RE = /^GHA-[0-9]{9}-[0-9]$/;
+const icl = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max);
+// deno-lint-ignore no-explicit-any
+function readIdentity(b: Record<string, any>): { id?: Record<string, string | null>; error?: string } {
+  const i = (b.identity ?? {}) as Record<string, unknown>;
+  const card = icl(i.ghana_card_number, 15).toUpperCase();
+  if (!CARD_RE.test(card)) return { error: "Enter a valid Ghana Card number (GHA-000000000-0)" };
+  const dob = icl(i.date_of_birth, 10);
+  const d = new Date(dob + "T00:00:00Z");
+  const min = new Date(); min.setUTCFullYear(min.getUTCFullYear() - 16);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || isNaN(d.getTime()) || d > min || d.getUTCFullYear() < 1900) return { error: "Enter a valid date of birth (at least 16 years old)" };
+  const address = icl(i.residential_address, 300);
+  if (address.length < 5) return { error: "Residential address is required" };
+  const kin = icl(i.next_of_kin_name, 120), kinPhone = icl(i.next_of_kin_phone, 40);
+  if (kin.length < 2) return { error: "Next of kin name is required" };
+  if (!/^[+\d][\d\s()-]{5,}$/.test(kinPhone)) return { error: "Enter a valid phone number for the next of kin" };
+  return { id: { ghana_card_number: card, date_of_birth: dob, residential_address: address, digital_address: icl(i.digital_address, 20) || null,
+    nationality: icl(i.nationality, 60) || null, occupation: icl(i.occupation, 120) || null, next_of_kin_name: kin,
+    next_of_kin_relationship: icl(i.next_of_kin_relationship, 60) || null, next_of_kin_phone: kinPhone } };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
   if (req.method !== "POST") return reply(req, { error: "Method not allowed" }, 405);
@@ -70,6 +93,10 @@ Deno.serve(async (req) => {
   const job_title = String(b.job_title ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 80);
   if (!full_name) return reply(req, { error: "Full name is required" }, 400);
   if (!EMAIL.test(email) || email.length > 254) return reply(req, { error: "Enter a valid email address" }, 400);
+  const ident = readIdentity(b);
+  if (ident.error) return reply(req, { error: ident.error }, 400);
+  { const { data: dup } = await sb.from("identity_details").select("user_id").eq("ghana_card_number", ident.id!.ghana_card_number!).maybeSingle();
+    if (dup) return reply(req, { error: "That Ghana Card number is already registered" }, 409); }
   if (!ROLES.has(newRole)) return reply(req, { error: "Invalid role" }, 400);
   if (caller === "admin" && newRole === "super_admin") {
     return reply(req, { error: "Only a Super Administrator can create a Super Administrator" }, 403);
@@ -86,6 +113,8 @@ Deno.serve(async (req) => {
     return reply(req, { error: taken ? "An account with this email already exists" : "Could not create the account" }, taken ? 409 : 500);
   }
 
+  { const { error: ide } = await sb.from("identity_details").insert({ user_id: created.user.id, ...ident.id });
+    if (ide) { await sb.auth.admin.deleteUser(created.user.id); return reply(req, { error: "The identity details could not be saved, so the account was not created" }, 400); } }
   // The profile row is created by the signup trigger; record the position on it (service role, so the guard allows it).
   if (job_title) await sb.from("profiles").update({ job_title }).eq("id", created.user.id);
 
