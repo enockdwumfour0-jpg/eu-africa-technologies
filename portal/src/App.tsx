@@ -38,6 +38,10 @@ import CalendarPage from './pages/staff/CalendarPage'
 import MailPage from './pages/staff/Mail'
 import Meetings from './pages/staff/Meetings'
 import Materials from './pages/staff/Materials'
+import Accounts from './pages/staff/Accounts'
+import Payroll from './pages/staff/Payroll'
+import HrPeople from './pages/staff/HrPeople'
+import { Calculator, Wallet, UsersRound } from 'lucide-react'
 import AdminBroadcasts from './pages/admin/AdminBroadcasts'
 import { AgentClientDetail, AgentClients, AgentCommission, AgentFiles, AgentLeads, AgentMessages, AgentOverview, AgentProfile, AgentProjects, AgentResources } from './pages/agent/Agent'
 
@@ -61,11 +65,14 @@ const ADMIN_NAV: (NavItem & { roles: Role[] })[] = [
   { to: '/admin/documents', label: 'Documents', icon: FileText, roles: ['super_admin', 'admin', 'project_manager', 'support_officer'] },
   { to: '/admin/messages', label: 'Messages', icon: MessageSquare, roles: ['super_admin', 'admin', 'project_manager', 'accountant', 'support_officer'] },
   { to: '/admin/finance', label: 'Finance', icon: Banknote, roles: ['super_admin', 'admin', 'accountant'] },
+  { to: '/admin/accounts', label: 'Accounts', icon: Calculator, roles: ['super_admin', 'admin', 'accountant'] },
+  { to: '/admin/payroll', label: 'Payroll', icon: Wallet, roles: ['super_admin', 'admin', 'accountant'] },
   { to: '/admin/reports', label: 'Reports', icon: BarChart3, roles: ALL },
   { to: '/admin/website', label: 'Website', icon: Globe, roles: ['super_admin', 'admin'] },
   { to: '/admin/field', label: 'Field work', icon: MapPin, roles: ALL },
   { to: '/admin/me', label: 'My workspace', icon: UserCheck, roles: ALL },
   { to: '/admin/hr', label: 'HR', icon: Briefcase, roles: ['super_admin', 'admin', 'project_manager'] },
+  { to: '/admin/people', label: 'People & HR', icon: UsersRound, roles: ['super_admin', 'admin'] },
   { to: '/admin/drive', label: 'Drive', icon: HardDrive, roles: ALL },
   { to: '/admin/calendar', label: 'Calendar', icon: CalendarDays, roles: ALL },
   { to: '/admin/mail', label: 'Mail', icon: MailIcon, roles: ALL },
@@ -82,7 +89,7 @@ function Root() {
   if (loading) return null
   return <Navigate to={homeFor(role)} replace />
 }
-const AREA_OF: Record<string, string> = { '/admin/clients': 'clients', '/admin/agents': 'agents', '/admin/requests': 'requests', '/admin/documents': 'documents', '/admin/finance': 'finance', '/admin/reports': 'reports' }
+const AREA_OF: Record<string, string> = { '/admin/clients': 'clients', '/admin/agents': 'agents', '/admin/requests': 'requests', '/admin/documents': 'documents', '/admin/finance': 'finance', '/admin/accounts': 'finance', '/admin/payroll': 'finance', '/admin/reports': 'reports' }
 function AdminShell() {
   const { role } = useAuth(); const areas = useAreas()
   const nav = ADMIN_NAV.filter((n) => role && (AREA_OF[n.to] && areas ? areas.includes(AREA_OF[n.to]) : n.roles.includes(role)))
@@ -146,6 +153,9 @@ export default function App() {
           <Route path="documents" element={<Only roles={only('/admin/documents')} area="documents"><AdminDocuments /></Only>} />
           <Route path="messages" element={<Only roles={only('/admin/messages')}><AdminMessages /></Only>} />
           <Route path="finance" element={<Only roles={only('/admin/finance')} area="finance"><AdminFinance /></Only>} />
+          <Route path="accounts" element={<Only roles={only('/admin/accounts')} area="finance"><Accounts /></Only>} />
+          <Route path="payroll" element={<Only roles={only('/admin/payroll')} area="finance"><Payroll /></Only>} />
+          <Route path="people" element={<Only roles={only('/admin/people')}><HrPeople /></Only>} />
           <Route path="reports" element={<Only roles={only('/admin/reports')} area="reports"><AdminReports /></Only>} />
           <Route path="website" element={<Only roles={only('/admin/website')}><AdminWebsite /></Only>} />
           <Route path="field" element={<Only roles={only('/admin/field')}><FieldOps /></Only>} />
