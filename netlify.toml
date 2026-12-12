@@ -40,6 +40,16 @@
   status = 200
   force = true
 [[redirects]]
+  from = "/agent"
+  to = "/portal-app/index.html"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/agent/*"
+  to = "/portal-app/index.html"
+  status = 200
+  force = true
+[[redirects]]
   from = "/admin"
   to = "/portal-app/index.html"
   status = 200

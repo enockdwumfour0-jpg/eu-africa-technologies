@@ -7,6 +7,7 @@ import { ago, initials } from '../lib/format'
 import { ROLE_LABEL } from '../lib/roles'
 import type { Notification } from '../lib/types'
 import { signedUrl } from '../lib/files'
+import BroadcastLayer from '../components/Broadcasts'
 
 export type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean }
 
@@ -150,6 +151,7 @@ export default function Shell({ nav, title, base, profilePath, children }: { nav
             </div>
           </div>
         </header>
+        <BroadcastLayer />
         <main className="mx-auto max-w-7xl p-3 sm:p-6">{children ?? <Outlet />}</main>
       </div>
     </div>
