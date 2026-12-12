@@ -29,7 +29,7 @@ export default function Register() {
     const name = clean(f.full_name), phone = clean(f.phone)
     if (name.length < 2) return setErr('Please enter your full name.')
     if (!/^[+\d][\d\s()-]{6,}$/.test(phone)) return setErr('Enter a valid phone number.')
-    const ii = identityIssue(idn); if (ii) return setErr(ii)
+    const ii = identityIssue(idn, false); if (ii) return setErr(ii)
     const pw = passwordIssue(f.password); if (pw) return setErr(pw)
     if (f.password !== f.confirm) return setErr('Passwords do not match.')
     if (!agree) return setErr('Please accept the privacy policy and terms.')
@@ -67,7 +67,7 @@ export default function Register() {
         </div>
         <Field label="Email address *"><input className="input" type="email" autoComplete="email" required maxLength={160} value={f.email} onChange={set('email')} /></Field>
         <Field label="Company (optional)"><input className="input" autoComplete="organization" maxLength={160} value={f.company} onChange={set('company')} /></Field>
-        <div className="rounded-lg border border-gray-200 p-4"><p className="mb-3 text-sm font-semibold text-gray-800">Identity details (required)</p><div className="space-y-4"><IdentityFields v={idn} set={setIdn} /></div>
+        <div className="rounded-lg border border-gray-200 p-4"><p className="mb-3 text-sm font-semibold text-gray-800">Your details</p><div className="space-y-4"><IdentityFields v={idn} set={setIdn} strict={false} /></div>
           <p className="mt-3 text-xs text-gray-500">We use these details to verify who you are. Only you and EU-AFRIC administrators can see them.</p></div>
         <Field label="Agent referral code (optional)" hint={linkRef ? 'Applied from your referral link.' : 'If an agent gave you a code, enter it here.'}><input className="input uppercase" maxLength={12} autoComplete="off" readOnly={!!linkRef} value={linkRef || f.code} onChange={set('code')} /></Field>
         <Field label="What do you need from us? (optional)"><textarea className="input" rows={2} maxLength={1000} value={f.notes} onChange={set('notes')} /></Field>

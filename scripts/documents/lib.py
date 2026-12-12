@@ -65,25 +65,25 @@ def img(name, cls='hero', alt=''):
 # ---- form helpers
 def fld(label, tall=False): return f'<div class="fld{" tall" if tall else ""}"><span>{label}</span></div>'
 def row(n, *labels, tall=False): return f'<div class="row c{n}">' + ''.join(fld(l, tall) for l in labels) + '</div>'
-def ghana_card():
+def ghana_card(strict=True):
     boxes = '<div class="boxes"><u>GHA</u>-' + '<i></i>'*9 + '-<i></i></div>'
-    return f'<div class="row c2"><div class="fld"><span>Ghana Card number (required) &nbsp; GHA-000000000-0</span><div style="margin-top:7px">{boxes}</div></div>{fld("Date of birth (DD / MM / YYYY)")}</div>'
+    return f'<div class="row c2"><div class="fld"><span>{("Ghana Card number (required)" if strict else "Ghana Card number (if you have one)")} &nbsp; GHA-000000000-0</span><div style="margin-top:7px">{boxes}</div></div>{fld("Date of birth (DD / MM / YYYY)")}</div>{"" if strict else row(2, "If no Ghana Card: passport or other ID type", "ID number")}'
 def sec(t): return f'<div class="sec">{t}</div>'
 def chk(*items): return ''.join(f'<span class="chk">{i}</span>' for i in items)
 def form_head(title, sub):
     return f'<div class="ft"><div><h1>{title}</h1><div class="small">{sub}</div></div>{logo()}</div>'
-def identity_block():
-    return (sec('1. Personal and identity details (all fields are required)') +
-        row(2, 'Full name (as on Ghana Card)', 'Other names / aliases (if any)') + ghana_card() +
+def identity_block(strict=True):
+    return (sec('1. Personal and identity details (all fields are required)' if strict else '1. Personal details (the Ghana Card is optional; the address is required)') +
+        row(2, 'Full name (as on Ghana Card)' if strict else 'Full name (as on your ID)', 'Other names / aliases (if any)') + ghana_card(strict) +
         row(3, 'Nationality', 'Gender', 'Occupation') +
         row(1, 'Residential address (house number, street, area, town / city)', tall=True) +
         row(3, 'Ghana Post digital address (e.g. GA-123-4567)', 'Postal address', 'Country of residence') +
         row(3, 'Phone number', 'WhatsApp number', 'Email address'))
 def nok_block(n=2):
     return (sec(f'{n}. Next of kin / emergency contact') + row(3, 'Full name', 'Relationship', 'Phone number') + row(1, 'Address of next of kin'))
-def declaration(n, extra=''):
+def declaration(n, extra='', strict=True):
     return (sec(f'{n}. Declaration and consent') +
-      '<p class="small">I confirm that the information given is true and complete and that the Ghana Card number above is my own. I agree that EU-AFRIC Technologies Ltd may keep and use my personal data to process this application and to contact me, in line with its Privacy Policy (eatl.co.com/privacy.html) and the Data Protection Act, 2012 (Act 843). ' + extra + '</p>' +
+      '<p class="small">I confirm that the information given is true and complete and that the identification number above (if given) is my own. I agree that EU-AFRIC Technologies Ltd may keep and use my personal data to process this application and to contact me, in line with its Privacy Policy (eatl.co.com/privacy.html) and the Data Protection Act, 2012 (Act 843). ' + extra + '</p>' +
       row(3, 'Signature or thumbprint', 'Full name in capitals', 'Date (DD / MM / YYYY)', tall=True))
-def office_use(extra=''):
-    return f'<div class="office"><b>For office use only.</b> Reference no.: ____________ &nbsp; Received by: ______________ &nbsp; Date: ____________<br>Original Ghana Card sighted and number checked: {chk("Yes","No")} &nbsp; Copy of Ghana Card (front and back) attached: {chk("Yes","No")} {extra}</div>'
+def office_use(extra='', strict=True):
+    return f'<div class="office"><b>For office use only.</b> Reference no.: ____________ &nbsp; Received by: ______________ &nbsp; Date: ____________<br>Original ID sighted and number checked: {chk("Yes","No")} &nbsp; Copy of ID (front and back) attached: {chk("Yes","No")} {extra}</div>'

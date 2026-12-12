@@ -17,7 +17,7 @@ function NewClient({ onClose, onDone }: { onClose: () => void; onDone: () => voi
   const [f, setF] = useState({ full_name: '', email: '', phone: '', company: '', agent_id: '' }); const [idn, setIdn] = useState<Identity>(emptyIdentity); const { run, busy } = useAction()
   const agents = useQuery(async () => ok(await supabase.from('agents').select('user_id, code, profiles(full_name)').eq('status', 'active')) as unknown as { user_id: string; code: string; profiles: { full_name: string } | null }[], [])
   const submit = async (e: FormEvent) => { e.preventDefault()
-    const d = await run(async () => { const bad = identityIssue(idn); if (bad) throw new Error(bad); const { data, error } = await supabase.functions.invoke('admin-create-client', { body: { full_name: clean(f.full_name), email: f.email.trim(), phone: clean(f.phone), company: clean(f.company), address: clean(idn.residential_address), identity: idn, agent_id: f.agent_id } })
+    const d = await run(async () => { const bad = identityIssue(idn, false); if (bad) throw new Error(bad); const { data, error } = await supabase.functions.invoke('admin-create-client', { body: { full_name: clean(f.full_name), email: f.email.trim(), phone: clean(f.phone), company: clean(f.company), address: clean(idn.residential_address), identity: idn, agent_id: f.agent_id } })
       if (error) { let m = error.message; try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) m = j.error } catch { /* ignore */ } throw new Error(m) }
       if (data?.error) throw new Error(data.error) }, 'Client added. A password-setup email was sent.'); if (d) onDone() }
   return <Modal title="Add client" onClose={onClose} small><form onSubmit={submit} className="space-y-4">
@@ -25,7 +25,7 @@ function NewClient({ onClose, onDone }: { onClose: () => void; onDone: () => voi
     <Field label="Email"><input className="input" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
     <Field label="Phone (optional)"><input className="input" maxLength={40} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
     <Field label="Company (optional)"><input className="input" maxLength={160} value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} /></Field>
-    <p className="text-sm font-semibold text-gray-800">Identity details (required)</p><IdentityFields v={idn} set={setIdn} />
+    <p className="text-sm font-semibold text-gray-800">Client details (Ghana Card optional)</p><IdentityFields v={idn} set={setIdn} strict={false} />
     <Field label="Referred by agent (optional)"><select className="input" value={f.agent_id} onChange={(e) => setF({ ...f, agent_id: e.target.value })}><option value="">No agent</option>{(agents.data ?? []).map((a) => <option key={a.user_id} value={a.user_id}>{a.profiles?.full_name || a.code}</option>)}</select></Field>
     <p className="text-xs text-gray-500">The client is approved straight away and receives an email to set their own password.</p>
     <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy}>Add client</button></div></form></Modal>

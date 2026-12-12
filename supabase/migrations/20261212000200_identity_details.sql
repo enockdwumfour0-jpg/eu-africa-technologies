@@ -21,3 +21,10 @@ create policy identity_insert on public.identity_details for insert with check (
 create policy identity_update on public.identity_details for update using (user_id = (select auth.uid()) or private.is_admin_or_above()) with check (user_id = (select auth.uid()) or private.is_admin_or_above());
 -- The live database also has the identity_touch trigger and private.save_identity_from_metadata()
 -- (trigger zz_save_identity on auth.users, after insert), which copies signup metadata into this table.
+
+-- Follow-up (same day): a Ghana Card is optional for clients; compulsory for agents and staff (enforced in the app and edge functions).
+alter table public.identity_details alter column ghana_card_number drop not null;
+alter table public.identity_details alter column date_of_birth drop not null;
+alter table public.identity_details alter column next_of_kin_name drop not null;
+alter table public.identity_details alter column next_of_kin_phone drop not null;
+-- private.save_identity_from_metadata() now only needs a residential address and validates the card when one is given.
