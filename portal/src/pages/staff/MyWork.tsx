@@ -7,6 +7,7 @@ import { Async, Badge, EmptyState, Field, Modal, PageHeader, StatCard, Table, Ta
 import { clean, date, dateTime, label } from '../../lib/format'
 import { tryPosition } from '../../lib/geo'
 import { useStaff } from '../../lib/hooks'
+import { MyLoans, MyPay, MyPerformance, MyRecords, MyTimesheets } from './MyWorkHr'
 
 type Att = { id: string; work_date: string; clock_in: string | null; clock_out: string | null; status: string; worked_minutes: number | null; source: string }
 type LType = { id: string; code: string; name: string; days_per_year: number; paid: boolean }
@@ -26,10 +27,15 @@ export default function MyWork() {
   return (
     <>
       <PageHeader title="My workspace" sub="Your attendance, leave, requests and employee details." />
-      <Tabs tabs={[{ id: 'attendance', label: 'Attendance' }, { id: 'leave', label: 'Leave' }, { id: 'requests', label: 'My requests' }, { id: 'profile', label: 'My details' }]} value={tab} onChange={set} />
+      <Tabs tabs={[{ id: 'attendance', label: 'Attendance' }, { id: 'leave', label: 'Leave' }, { id: 'requests', label: 'My requests' }, { id: 'pay', label: 'Payslips' }, { id: 'loans', label: 'Loans' }, { id: 'time', label: 'Timesheets' }, { id: 'perf', label: 'Performance' }, { id: 'records', label: 'My records' }, { id: 'profile', label: 'My details' }]} value={tab} onChange={set} />
       {tab === 'attendance' && <Attendance />}
       {tab === 'leave' && <Leave />}
       {tab === 'requests' && <Requests />}
+      {tab === 'pay' && <MyPay />}
+      {tab === 'loans' && <MyLoans />}
+      {tab === 'time' && <MyTimesheets />}
+      {tab === 'perf' && <MyPerformance />}
+      {tab === 'records' && <MyRecords />}
       {tab === 'profile' && <Details />}
     </>
   )

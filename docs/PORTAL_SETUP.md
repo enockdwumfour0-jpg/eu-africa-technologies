@@ -225,3 +225,58 @@ The public meet.jit.si service now makes the first person sign in (Google, GitHu
 
 ### Assumptions to review
 Late after 08:30 (Africa/Accra); default leave days (Annual 15, Sick 10, Maternity 84, Paternity 5, Compassionate 5); the starting AI permissions per role (Access control tab); meetings use public Jitsi rooms with unguessable names (see Meetings note above); store roles (Team access) and reorder levels.
+
+## HR, payroll and finance (added 12 Dec 2026)
+
+New screens: **Accounts** (`/admin/accounts`), **Payroll** (`/admin/payroll`), **People & HR** (`/admin/people`), and extra tabs in **My workspace** (payslips, loans, timesheets, performance, records). Existing finance, HR and invoice screens are unchanged and feed the same ledger.
+
+### Who can do what
+- **Accounts and Payroll**: administrators, super administrator and accountants (the "finance" area; it can be granted or removed per person in Settings).
+- **Approvals** (journals, income and expenses, supplier bills, payroll runs, loans, payroll inputs, timesheets): need an administrator **other than the person who prepared them**. The super administrator may approve their own.
+- **People & HR**: administrators only. Disciplinary and grievance cases, personnel files, applicants and appraisals are confidential to administrators; employees see only their own records, and files only if not marked confidential.
+- **Employees** see their own payslips (only after a run is approved), loans, timesheets, appraisals, contracts, training and shared documents.
+- Everything above is recorded in the audit log. The ledger cannot be edited; mistakes are corrected with a new approved journal. A closed accounting month (Accounts → Chart of accounts → Close / reopen a month) rejects new postings.
+
+### Payroll cycle
+1. **Pay setup**: give each employee a pay profile (basic salary, resident or not, TIN, SSNIT number, bank, provident %) and any recurring allowances or deductions.
+2. **Inputs**: overtime, bonus, commission, arrears or extra deductions. Approved timesheet overtime is added automatically. Inputs need approval before payroll uses them.
+3. **Payroll runs → Calculate a month**: pro-rates joiners and leavers, takes unpaid leave off, applies SSNIT, Tier 2, provident, PAYE and loan repayments, and lists warnings to check.
+4. **Submit** then **Approve** (a different administrator). Approval posts the payroll journal (salaries and employer SSNIT expense; PAYE, SSNIT, Tier 2, loans and net salaries payable), updates loans, notifies employees and creates PAYE, SSNIT and Tier 2 filings under Accounts → Tax.
+5. **Mark as paid** from a bank account. A run cannot be cancelled after approval; reverse it with a journal.
+Payroll is not split by project.
+
+### Statutory rates (Payroll → Statutory rates)
+Rates are stored as dated versions with their source and the date they were checked. To change a rate, add a **new version** with its start date; earlier months keep the old one. Verified on 11 Dec 2026:
+- **PAYE** (monthly, from 1 Sep 2026, GRA, Act 1178): first 588 at 0%, next 80 at 5%, next 100 at 10%, next 2,900 at 17.5%, next 16,000 at 25%, next 30,332 at 30%, above 50,000 at 35%. Non-residents 25%. Return due the 15th of the next month.
+- **SSNIT** (SSNIT notice of 13 Jan 2026): insurable earnings between 587.80 and 69,000 a month; employee 5.5%, employer 13%, of which 5% of insurable earnings goes to Tier 2. Payment day (14th) comes from a secondary source, so confirm it.
+- Overtime for junior staff (qualifying annual income up to GHS 18,000): 5% on overtime up to 50% of monthly basic, 10% above. Bonus: 5% up to 15% of annual basic. Non-resident bonus and overtime 20%. Provident fund deductible up to 16.5% of basic.
+- **VAT** from 1 Jan 2026: 15% plus NHIL 2.5% and GETFund 2.5% (now claimable as input tax). Withholding tax on resident payments over GHS 2,000: goods 3%, works 5%, services 7.5%. These are not calculated automatically; enter them on bills and filings.
+- The **PAYE bands before 1 Sep 2026** were entered from memory and are marked unverified. Check them before recalculating an old month.
+
+### Accounts
+Dashboard, journals, income and expenses, supplier bills and payments, banks and reconciliation, budgets with variance, quotations (convert to invoice), fixed assets and monthly depreciation, tax filings, and reports (trial balance, income statement, balance sheet, cash flow, general ledger, project profitability, receivables and payables ageing; CSV and PDF). Stock receipts and issues in Materials post to inventory and project cost automatically.
+
+### Scheduled workflows: setting WORKFLOW_RUNNER_SECRET
+1. Make a long random value (for example `openssl rand -hex 32`).
+2. Supabase → Edge Functions → Secrets: add `WORKFLOW_RUNNER_SECRET` with that value.
+3. Supabase → Database → Extensions: enable **pg_cron** (`pg_net` is already on).
+4. In the SQL editor run the `cron.schedule` block in "Scheduled workflows and retries" above, using the same value.
+5. After a few minutes, check Edge Functions → workflow-runner → Logs for 200 responses (401 means the values differ).
+
+### Cloudflare R2 file storage for Drive
+The `r2-files` function is deployed and the Drive screen uses it automatically **once these four secrets exist**. Until then Drive keeps using Supabase Storage. Files already in Supabase stay there and keep working.
+1. Cloudflare dashboard → R2 → **Manage R2 API tokens** → Create API token. Permission: **Object Read & Write**. Apply to the bucket `eu-afric-files` only. Copy the Access Key ID and Secret Access Key (shown once).
+2. Note your **Account ID** (R2 overview page, right side).
+3. Bucket `eu-afric-files` → Settings → **CORS policy**, add:
+```json
+[{"AllowedOrigins":["https://eatl.co.com","https://www.eatl.co.com"],"AllowedMethods":["GET","PUT"],"AllowedHeaders":["*"],"MaxAgeSeconds":3600}]
+```
+4. Supabase → Edge Functions → Secrets: add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` (= `eu-afric-files`). Enter them yourself; do not send them to anyone.
+5. Upload a small file in Drive, then download and delete it to confirm. Keep the bucket private (no public access).
+The function only issues upload links to staff and a download link only for files the person is allowed to see in Drive. Not moved to R2: personnel files, client documents and other buckets.
+
+### Assumptions to review
+- Staff loan policy limits (loan up to 3× basic, advance up to 1× basic, up to 24 instalments), 22 working days and 173.33 hours per month, and the SSNIT minimum and maximum applied to basic salary.
+- The junior-staff overtime test uses (basic + taxable allowances) × 12 against GHS 18,000.
+- Finance role design: accountants prepare, administrators approve.
+- Not tested in a browser: the Accounts, Payroll and People screens and the new My workspace tabs.

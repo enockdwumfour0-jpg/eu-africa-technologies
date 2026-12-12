@@ -5,8 +5,14 @@ import { useAuth } from '../../auth/AuthContext'
 import { Async, Badge, EmptyState, Field, Modal, PageHeader, SearchBox, Tabs, ok, useAction, useFeedback, useQuery } from '../../components/ui'
 import { bytes, clean, dateTime, label } from '../../lib/format'
 import { safeName } from '../../lib/files'
+import { callFn } from '../../lib/invoke'
 import { useStaff } from '../../lib/hooks'
 import { ROLE_LABEL, STAFF_ROLES } from '../../lib/roles'
+
+// New uploads go to Cloudflare R2 once the r2-files function is configured; older files stay in Supabase Storage.
+let r2State: Promise<boolean> | null = null
+const r2Ready = () => (r2State ??= callFn<{ configured: boolean }>('r2-files', { action: 'status' }).then((r) => r.configured).catch(() => false))
+const r2Call = (body: Record<string, unknown>) => callFn('r2-files', body)
 
 type Fold = { id: string; name: string; parent_id: string | null; owner_id: string }
 type DFile = { id: string; folder_id: string | null; name: string; storage_path: string; mime_type: string; size_bytes: number; owner_id: string; is_trashed: boolean; updated_at: string }
@@ -40,21 +46,35 @@ export default function Drive() {
     for (const f of Array.from(list)) {
       if (f.size > MAX_MB * 1048576) throw new Error(`${f.name} is larger than ${MAX_MB} MB.`)
       if (f.size === 0) throw new Error(`${f.name} is empty.`)
-      const path = `${uid}/${crypto.randomUUID()}/${safeName(f.name)}`
-      const up = await supabase.storage.from('drive').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false }); if (up.error) throw up.error
+      let path = `${uid}/${crypto.randomUUID()}/${safeName(f.name)}`
+      if (await r2Ready()) {
+        const g = await r2Call({ action: 'put', name: f.name, size: f.size, type: f.type }) as { key: string; url: string }
+        const put = await fetch(g.url, { method: 'PUT', body: f }); if (!put.ok) throw new Error('Upload to storage failed. Check the R2 bucket CORS settings.')
+        path = 'r2:' + g.key
+      } else {
+        const up = await supabase.storage.from('drive').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false }); if (up.error) throw up.error
+      }
       const r = await supabase.from('drive_files').insert({ folder_id: cur, name: clean(f.name).slice(0, 200), storage_path: path, mime_type: f.type || 'application/octet-stream', size_bytes: f.size, owner_id: uid })
-      if (r.error) { await supabase.storage.from('drive').remove([path]); throw r.error }
+      if (r.error) { if (!path.startsWith('r2:')) await supabase.storage.from('drive').remove([path]); throw r.error }
     }
     q.reload() }, 'Uploaded') }
   const download = (f: DFile) => run(async () => {
-    const { data: u, error } = await supabase.storage.from('drive').createSignedUrl(f.storage_path, 120, { download: f.name })
-    if (error || !u) throw new Error('You do not have permission to download this file.')
+    let url: string
+    if (f.storage_path.startsWith('r2:')) url = ((await r2Call({ action: 'get', path: f.storage_path, name: f.name })) as { url: string }).url
+    else {
+      const { data: u, error } = await supabase.storage.from('drive').createSignedUrl(f.storage_path, 120, { download: f.name })
+      if (error || !u) throw new Error('You do not have permission to download this file.')
+      url = u.signedUrl
+    }
     await supabase.from('drive_activity').insert({ file_id: f.id, file_name: f.name, actor_id: uid, action: 'download' })
-    window.open(u.signedUrl, '_blank', 'noopener') })
+    window.open(url, '_blank', 'noopener') })
   const setTrashed = (f: DFile, v: boolean) => run(async () => { ok(await supabase.from('drive_files').update({ is_trashed: v }).eq('id', f.id)); q.reload() }, v ? 'Moved to trash' : 'Restored')
   const rename = async (f: DFile) => { const n = window.prompt('New name', f.name); if (!n || !clean(n) || clean(n) === f.name) return; await run(async () => { ok(await supabase.from('drive_files').update({ name: clean(n).slice(0, 200) }).eq('id', f.id)); q.reload() }, 'Renamed') }
   const purge = async (f: DFile) => { if (!(await confirm({ title: `Delete “${f.name}” forever?`, text: 'This cannot be undone.', action: 'Delete forever', danger: true }))) return
-    run(async () => { const rm = await supabase.storage.from('drive').remove([f.storage_path]); if (rm.error) throw rm.error; ok(await supabase.from('drive_files').delete().eq('id', f.id)); q.reload() }, 'Deleted') }
+    run(async () => {
+      if (f.storage_path.startsWith('r2:')) await r2Call({ action: 'delete', id: f.id })
+      else { const rm = await supabase.storage.from('drive').remove([f.storage_path]); if (rm.error) throw rm.error; ok(await supabase.from('drive_files').delete().eq('id', f.id)) }
+      q.reload() }, 'Deleted') }
   const delFolder = async (f: Fold) => { if (!(await confirm({ title: `Delete folder “${f.name}”?`, text: 'Sub-folders go with it. Files inside move to the top level.', action: 'Delete folder', danger: true }))) return
     run(async () => { ok(await supabase.from('drive_folders').delete().eq('id', f.id)); q.reload() }, 'Folder deleted') }
 
