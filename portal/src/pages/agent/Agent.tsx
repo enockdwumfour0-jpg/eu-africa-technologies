@@ -8,13 +8,14 @@ import { Async, Badge, EmptyState, Field, Modal, PageHeader, Progress, SearchBox
 import { ACCEPT, checkFile, openFile, upload } from '../../lib/files'
 import { bytes, clean, date, ghs, label } from '../../lib/format'
 import { exportCsv, type Col } from '../../lib/export'
+import { callFn } from '../../lib/invoke'
 import type { Doc, Project } from '../../lib/types'
 
 type Overview = { clients: number; active_clients: number; active_projects: number; leads_open: number; earned: number; paid: number; pending: number; month_earned: number; month_collected: number; target: number | null; bonus_now: number; next_min: number | null; next_bonus: number | null }
 type CRow = { client_id: string; name: string; company: string | null; phone: string | null; account_status: string; joined: string; projects: number; active_projects: number; invoiced: number; paid: number; outstanding: number; commission: number }
 type Entry = { bonus_rate?: number; id: string; created_at: string; invoice_number: string | null; receipt_number: string | null; product: string | null; base_amount: number; rate: number; amount: number; status: string; client_id: string | null }
 type Payout = { id: string; amount: number; method: string; reference: string | null; paid_at: string; note: string | null }
-type Lead = { id: string; name: string; phone: string | null; email: string | null; interest: string | null; status: string; notes: string | null; created_at: string }
+type Lead = { id: string; name: string; phone: string | null; email: string | null; interest: string | null; status: string; notes: string | null; created_at: string; converted_client_id?: string | null }
 type MyAgent = { code: string; agency: string | null; default_rate: number; payout_details: string | null; agent_type: string }
 
 const refLink = (code: string) => `${window.location.origin}/register?ref=${code}`
@@ -147,17 +148,22 @@ export function AgentFiles() {
     {up && c.data && <UploadForm clients={c.data} onClose={() => setUp(false)} onDone={() => { setUp(false); q.reload() }} />}</>)
 }
 
-const LEAD_STATUS = ['new', 'contacted', 'interested', 'converted', 'lost']
+const LEAD_STATUS = ['new', 'contacted', 'interested', 'lost']
 export function AgentLeads() {
   const q = useQuery(async () => ok(await supabase.from('agent_leads').select('*').order('created_at', { ascending: false })) as Lead[], [])
-  const [add, setAdd] = useState(false); const { run } = useAction(); const { confirm } = useFeedback(); const me = useMe()
+  const [add, setAdd] = useState(false); const { run } = useAction(); const { confirm, toast } = useFeedback(); const me = useMe()
   const setStatus = async (l: Lead, status: string) => { await run(async () => { ok(await supabase.from('agent_leads').update({ status }).eq('id', l.id)) }); q.reload() }
+  const convert = async (l: Lead) => {
+    if (!l.email) return toast('Add the lead\u2019s email first: the client signs in with it. Delete and re-add the lead with an email.', 'err')
+    if (!(await confirm({ title: `Convert ${l.name} to a client?`, text: 'This creates their client account with you as their agent. An administrator approves it before they can sign in. They get an email to set a password.', action: 'Convert' }))) return
+    await run(async () => { await callFn('convert-lead', { lead_id: l.id }) }, `${l.name} is now a client (awaiting approval)`); q.reload() }
   return (<><PageHeader title="Leads" sub="Keep track of people you are talking to." actions={<button className="btn-primary" onClick={() => setAdd(true)}><Plus size={16} />Add lead</button>} />
     <Async q={q} empty={(d) => d.length === 0 && <EmptyState title="No leads yet" text="Add prospects here and follow up on them." />}>{(rows) => <Table rows={rows} cols={[
       { header: 'Lead', cell: (l) => <div><p className="font-semibold">{l.name}</p><p className="text-xs text-gray-500">{[l.phone, l.email].filter(Boolean).join(' · ')}</p></div> },
       { header: 'Interested in', cell: (l) => l.interest || '—' }, { header: 'Added', cell: (l) => date(l.created_at) },
-      { header: 'Status', cell: (l) => <select className="input !py-1 text-xs" value={l.status} onChange={(e) => setStatus(l, e.target.value)}>{LEAD_STATUS.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select> },
+      { header: 'Status', cell: (l) => l.converted_client_id ? <Badge s="converted" text="Client" /> : <select className="input !py-1 text-xs" value={l.status} onChange={(e) => setStatus(l, e.target.value)}>{LEAD_STATUS.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select> },
       { header: '', cell: (l) => <div className="flex gap-1">
+        {!l.converted_client_id && <button className="btn-gold !px-2 !py-1 text-xs" onClick={() => convert(l)}>Convert to client</button>}
         {l.phone && me.data && <a className="btn-ghost !p-1.5" title="Send registration link on WhatsApp" target="_blank" rel="noopener" href={`https://wa.me/${l.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${l.name}, you can register with EU-AFRIC Technologies here: ${refLink(me.data.code)}`)}`}><MessageCircle size={15} /></a>}
         <button className="btn-ghost !p-1.5 text-red-600" title="Delete" onClick={async () => { if (await confirm({ title: `Delete ${l.name}?`, action: 'Delete', danger: true })) { await run(async () => { ok(await supabase.from('agent_leads').delete().eq('id', l.id)) }, 'Lead deleted'); q.reload() } }}><Trash2 size={15} /></button></div> }]} />}</Async>
     {add && <LeadForm onClose={() => setAdd(false)} onDone={() => { setAdd(false); q.reload() }} />}</>)
@@ -212,13 +218,31 @@ export function AgentMessages() {
 }
 
 type Res = { id: string; title: string; description: string | null; category: string | null; storage_path: string; file_name: string; size_bytes: number; created_at: string }
+type ResReq = { id: string; title: string; details: string | null; status: string; response: string | null; created_at: string }
+function RequestResource({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { run, busy } = useAction(); const { session } = useAuth(); const [f, setF] = useState({ title: '', details: '' })
+  return (
+    <Modal title="Request a resource" onClose={onClose} small><form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(async () => { ok(await supabase.from('agent_resource_requests').insert({ agent_id: session!.user.id, title: clean(f.title), details: clean(f.details) || null })); onDone() }, 'Request sent to the office') }}>
+      <Field label="What do you need?"><input className="input" required maxLength={160} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. Solar price list for 2027" /></Field>
+      <Field label="Details (optional)"><textarea className="input min-h-20" maxLength={1000} value={f.details} onChange={(e) => setF({ ...f, details: e.target.value })} placeholder="Which product, which client, when you need it" /></Field>
+      <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy}>Send request</button></div></form></Modal>
+  )
+}
+
 export function AgentResources() {
+  const [ask, setAsk] = useState(false); const mine = useQuery(async () => ok(await supabase.from('agent_resource_requests').select('id, title, details, status, response, created_at').order('created_at', { ascending: false }).limit(30)) as ResReq[], [])
   const q = useQuery(async () => ok(await supabase.from('agent_resources').select('*').eq('published', true).order('created_at', { ascending: false })) as Res[], [])
   const [s, setS] = useState(''); const { toast } = useFeedback()
-  return (<><PageHeader title="Resources" sub="Brochures, price lists and other material from EU-AFRIC to help you sell." />
+  return (<><PageHeader title="Resources" sub="Brochures, price lists and other material from EU-AFRIC to help you sell." actions={<button className="btn-primary" onClick={() => setAsk(true)}><Plus size={16} />Request a resource</button>} />
     <div className="mb-3"><SearchBox value={s} onChange={setS} placeholder="Search resources" /></div>
     <Async q={q} empty={(d) => d.length === 0 && <EmptyState title="No resources yet" text="The office will add brochures and price lists here." />}>{(rows) => <Table rows={rows.filter((r) => matches(s, r.title, r.category, r.description))} cols={[
       { header: 'Resource', cell: (r) => <div><p className="font-semibold">{r.title}</p>{r.description && <p className="text-xs text-gray-500">{r.description}</p>}<p className="text-xs text-gray-400">{r.file_name} · {bytes(r.size_bytes)}</p></div> },
       { header: 'Category', cell: (r) => r.category ?? '—' }, { header: 'Added', cell: (r) => date(r.created_at) },
-      { header: '', cell: (r) => <button className="btn-ghost !p-1.5" title="Download" onClick={() => openFile('agent-resources', r.storage_path, r.file_name).catch(() => toast('Could not open the file', 'err'))}><Download size={15} /></button> }]} />}</Async></>)
+      { header: '', cell: (r) => <button className="btn-ghost !p-1.5" title="Download" onClick={() => openFile('agent-resources', r.storage_path, r.file_name).catch(() => toast('Could not open the file', 'err'))}><Download size={15} /></button> }]} />}</Async>
+    <section className="mt-8"><h2 className="mb-2 font-semibold">My requests</h2>
+      <Async q={mine} empty={(d) => d.length === 0 && <p className="text-sm text-gray-500">Can’t find a brochure, price list or form? Use “Request a resource” and the office will add it.</p>}>{(rows) => <Table rows={rows} cols={[
+        { header: 'Request', cell: (r) => <div><p className="font-semibold">{r.title}</p>{r.details && <p className="text-xs text-gray-500">{r.details}</p>}</div> },
+        { header: 'Sent', cell: (r) => date(r.created_at) }, { header: 'Status', cell: (r) => <Badge s={r.status} /> },
+        { header: 'Office reply', cell: (r) => r.response || '—' }]} />}</Async></section>
+    {ask && <RequestResource onClose={() => setAsk(false)} onDone={() => { setAsk(false); mine.reload() }} />}</>)
 }
