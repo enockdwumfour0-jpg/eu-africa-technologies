@@ -120,17 +120,20 @@ function EditTitle({ s, onClose, onDone }: { s: StaffMember; onClose: () => void
     <PositionField value={t} onChange={setT} />
     <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy}>Save</button></div></form></Modal>
 }
+import { IdentityFields } from '../../components/Identity'
+import { emptyIdentity, identityIssue, type Identity } from '../../lib/identity'
 function NewStaff({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { role: myRole } = useAuth()
-  const [f, setF] = useState({ full_name: '', email: '', role: 'project_manager', job_title: '' }); const { run, busy } = useAction()
+  const [f, setF] = useState({ full_name: '', email: '', role: 'project_manager', job_title: '' }); const [idn, setIdn] = useState<Identity>(emptyIdentity); const { run, busy } = useAction()
   const submit = async (e: FormEvent) => { e.preventDefault()
-    const d = await run(async () => { const { data, error } = await supabase.functions.invoke('admin-create-staff', { body: { full_name: clean(f.full_name), email: f.email.trim(), role: f.role, job_title: clean(f.job_title) } })
+    const d = await run(async () => { const bad = identityIssue(idn); if (bad) throw new Error(bad); const { data, error } = await supabase.functions.invoke('admin-create-staff', { body: { identity: idn, full_name: clean(f.full_name), email: f.email.trim(), role: f.role, job_title: clean(f.job_title) } })
       if (error) { let m = error.message; try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) m = j.error } catch { /* ignore */ } throw new Error(m) }
       if (data?.error) throw new Error(data.error) }, 'Staff account created. A password-setup email was sent.'); if (d) onDone() }
   return <Modal title="Create staff account" onClose={onClose} small><form onSubmit={submit} className="space-y-4">
     <Field label="Full name"><input className="input" required maxLength={120} value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} /></Field>
     <Field label="Email"><input className="input" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
     <PositionField value={f.job_title} onChange={(v) => setF({ ...f, job_title: v })} />
+    <p className="text-sm font-semibold text-gray-800">Identity details (required)</p><IdentityFields v={idn} set={setIdn} />
     <Field label="Access level" hint="What they can do in the dashboard. See the Role permissions tab."><select className="input" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{(myRole === 'super_admin' ? STAFF_ROLES : ASSIGNABLE).map((x) => <option key={x} value={x}>{ROLE_LABEL[x]}</option>)}</select></Field>
     <p className="text-xs text-gray-500">The new staff member receives an email to set their own password. The access level is assigned on the server and cannot be changed by the user.</p>
     <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy}>Create</button></div></form></Modal>
