@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { Banknote, Boxes, Megaphone, BarChart3, CalendarDays, HardDrive, Mail as MailIcon, MapPin, Sparkles, UserCheck, Video, Workflow, Briefcase, Handshake, Target, Upload, FileText, FolderKanban, Globe, GraduationCap, Inbox, LayoutDashboard, MessageSquare, Settings, Users, UserRound } from 'lucide-react'
+import { Banknote, Boxes, Megaphone, BarChart3, CalendarDays, HardDrive, Mail as MailIcon, MapPin, Sparkles, UserCheck, Video, Workflow, Briefcase, Handshake, Target, Upload, FileText, FolderKanban, Globe, GraduationCap, FileStack, Inbox, LayoutDashboard, MessageSquare, Settings, Users, UserRound } from 'lucide-react'
 import ProtectedRoute from './auth/ProtectedRoute'
 import { useAuth } from './auth/AuthContext'
 import { homeFor, type Role } from './lib/roles'
@@ -27,7 +27,7 @@ import AdminFinance from './pages/admin/AdminFinance'
 import AdminReports from './pages/admin/AdminReports'
 import AdminSettings from './pages/admin/AdminSettings'
 import AdminWebsite from './pages/admin/AdminWebsite'
-import Training from './pages/Training'
+import Resources from './pages/resources/Resources'
 import AdminAgents, { AgentDetail } from './pages/admin/AdminAgents'
 import FieldOps from './pages/staff/FieldOps'
 import MyWork from './pages/staff/MyWork'
@@ -48,13 +48,13 @@ import { AgentClientDetail, AgentClients, AgentCommission, AgentFiles, AgentLead
 
 const CLIENT_NAV: NavItem[] = [
   { to: '/portal', label: 'Dashboard', icon: LayoutDashboard, end: true }, { to: '/portal/projects', label: 'My projects', icon: FolderKanban },
-  { to: '/portal/documents', label: 'Documents', icon: FileText }, { to: '/portal/messages', label: 'Messages', icon: MessageSquare },
+  { to: '/portal/documents', label: 'Documents', icon: FileText }, { to: '/portal/resources', label: 'Resources', icon: FileStack }, { to: '/portal/messages', label: 'Messages', icon: MessageSquare },
   { to: '/portal/payments', label: 'Payments', icon: Banknote }, { to: '/portal/profile', label: 'Profile', icon: UserRound },
 ]
 const AGENT_NAV: NavItem[] = [
   { to: '/agent', label: 'Overview', icon: LayoutDashboard, end: true }, { to: '/agent/clients', label: 'My clients', icon: Users },
   { to: '/agent/projects', label: 'Projects', icon: FolderKanban }, { to: '/agent/files', label: 'Files', icon: Upload },
-  { to: '/agent/leads', label: 'Leads', icon: Target }, { to: '/agent/resources', label: 'Resources', icon: FileText }, { to: '/agent/training', label: 'Training', icon: GraduationCap }, { to: '/agent/messages', label: 'Messages', icon: MessageSquare }, { to: '/agent/commission', label: 'Commission', icon: Banknote }, { to: '/agent/profile', label: 'Profile', icon: UserRound },
+  { to: '/agent/leads', label: 'Leads', icon: Target }, { to: '/agent/resources', label: 'Resources', icon: FileText }, { to: '/agent/training', label: 'Forms & Training', icon: GraduationCap }, { to: '/agent/messages', label: 'Messages', icon: MessageSquare }, { to: '/agent/commission', label: 'Commission', icon: Banknote }, { to: '/agent/profile', label: 'Profile', icon: UserRound },
 ]
 const ALL: Role[] = ['super_admin', 'admin', 'project_manager', 'accountant', 'support_officer']
 const ADMIN_NAV: (NavItem & { roles: Role[] })[] = [
@@ -69,7 +69,7 @@ const ADMIN_NAV: (NavItem & { roles: Role[] })[] = [
   { to: '/admin/accounts', label: 'Accounts', icon: Calculator, roles: ['super_admin', 'admin', 'accountant'] },
   { to: '/admin/payroll', label: 'Payroll', icon: Wallet, roles: ['super_admin', 'admin', 'accountant'] },
   { to: '/admin/reports', label: 'Reports', icon: BarChart3, roles: ALL },
-  { to: '/admin/training', label: 'Training', icon: GraduationCap, roles: ALL },
+  { to: '/admin/resources', label: 'Resources', icon: FileStack, roles: ALL },
   { to: '/admin/website', label: 'Website', icon: Globe, roles: ['super_admin', 'admin'] },
   { to: '/admin/field', label: 'Field work', icon: MapPin, roles: ALL },
   { to: '/admin/me', label: 'My workspace', icon: UserCheck, roles: ALL },
@@ -120,6 +120,7 @@ export default function App() {
           <Route path="projects" element={<ClientProjects />} />
           <Route path="projects/:id" element={<ProjectDetail />} />
           <Route path="documents" element={<ClientDocuments />} />
+          <Route path="resources" element={<Resources mode="client" />} />
           <Route path="messages" element={<><PageHeader title="Messages" sub="Chat with the EU-AFRIC team and your agent." /><MessagesView mode="client" /></>} />
           <Route path="payments" element={<ClientPayments />} />
           <Route path="profile" element={<ClientProfile />} />
@@ -136,7 +137,7 @@ export default function App() {
           <Route path="files" element={<AgentFiles />} />
           <Route path="leads" element={<AgentLeads />} />
           <Route path="resources" element={<AgentResources />} />
-          <Route path="training" element={<Training audience="agent" />} />
+          <Route path="training" element={<Resources mode="agent" />} />
           <Route path="messages" element={<AgentMessages />} />
           <Route path="commission" element={<AgentCommission />} />
           <Route path="profile" element={<AgentProfile />} />
@@ -160,7 +161,8 @@ export default function App() {
           <Route path="payroll" element={<Only roles={only('/admin/payroll')} area="finance"><Payroll /></Only>} />
           <Route path="people" element={<Only roles={only('/admin/people')}><HrPeople /></Only>} />
           <Route path="reports" element={<Only roles={only('/admin/reports')} area="reports"><AdminReports /></Only>} />
-          <Route path="training" element={<Training audience="staff" />} />
+          <Route path="resources" element={<Resources mode="staff" />} />
+          <Route path="training" element={<Navigate to="/admin/resources?tab=training" replace />} />
           <Route path="website" element={<Only roles={only('/admin/website')}><AdminWebsite /></Only>} />
           <Route path="field" element={<Only roles={only('/admin/field')}><FieldOps /></Only>} />
           <Route path="me" element={<Only roles={only('/admin/me')}><MyWork /></Only>} />
