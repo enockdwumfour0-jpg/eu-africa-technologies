@@ -3,7 +3,7 @@
 // events email.received, email.delivered, email.bounced. Secret: RESEND_WEBHOOK_SECRET (whsec_...).
 //
 // Mailbox rule: a message goes to every staff member whose personal mailbox address (table mailboxes)
-// or sign-in email equals one of the recipient addresses. If none matches, it goes to the Administrators so nothing is lost.
+// or sign-in email equals one of the recipient addresses, or who holds a role behind a department address (mail_aliases). If none matches, it goes to the Administrators so nothing is lost.
 // Message bodies from outside are untrusted: the portal shows HTML only inside a sandboxed frame.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -60,7 +60,14 @@ Deno.serve(async (req) => {
   const { data: profs } = await sb.from("profiles").select("id,email").in("id", staffIds).eq("status", "active");
   const { data: boxes } = await sb.from("mailboxes").select("user_id,address").in("address", toList);
   const boxIds = new Set((boxes ?? []).map((b: Any) => b.user_id));
-  let owners = (profs ?? []).filter((p: Any) => boxIds.has(p.id) || toList.includes(String(p.email).toLowerCase())).map((p: Any) => p.id);
+  // department addresses (hr@, accounts@ ...) reach everyone holding one of the listed roles
+  const { data: dset } = await sb.from("app_settings").select("value").eq("key", "mail_domain").maybeSingle();
+  const dom = String((dset?.value as string | null) ?? "").trim().toLowerCase() || "alerts.eatl.co.com";
+  const { data: aliases } = await sb.from("mail_aliases").select("local_part,roles");
+  const aliasRoles = new Set<string>();
+  for (const a of aliases ?? []) if (toList.includes(`${a.local_part}@${dom}`)) for (const r of a.roles) aliasRoles.add(r);
+  const aliasIds = new Set((staffRoles ?? []).filter((r: Any) => aliasRoles.has(r.role)).map((r: Any) => r.user_id));
+  let owners = (profs ?? []).filter((p: Any) => boxIds.has(p.id) || aliasIds.has(p.id) || toList.includes(String(p.email).toLowerCase())).map((p: Any) => p.id);
   if (!owners.length) owners = (staffRoles ?? []).filter((r: Any) => ["super_admin", "admin"].includes(r.role)).map((r: Any) => r.user_id);
   owners = [...new Set(owners)];
 
