@@ -2,8 +2,8 @@
 // Configure in Resend: Webhooks -> endpoint https://<project>.supabase.co/functions/v1/email-inbound,
 // events email.received, email.delivered, email.bounced. Secret: RESEND_WEBHOOK_SECRET (whsec_...).
 //
-// Mailbox rule: a message goes to every staff member whose sign-in email equals one of the recipient
-// addresses. If none matches, it goes to the Administrators so nothing is lost.
+// Mailbox rule: a message goes to every staff member whose personal mailbox address (table mailboxes)
+// or sign-in email equals one of the recipient addresses. If none matches, it goes to the Administrators so nothing is lost.
 // Message bodies from outside are untrusted: the portal shows HTML only inside a sandboxed frame.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -58,7 +58,9 @@ Deno.serve(async (req) => {
   const { data: staffRoles } = await sb.from("user_roles").select("user_id,role").in("role", STAFF);
   const staffIds = (staffRoles ?? []).map((r: Any) => r.user_id);
   const { data: profs } = await sb.from("profiles").select("id,email").in("id", staffIds).eq("status", "active");
-  let owners = (profs ?? []).filter((p: Any) => toList.includes(String(p.email).toLowerCase())).map((p: Any) => p.id);
+  const { data: boxes } = await sb.from("mailboxes").select("user_id,address").in("address", toList);
+  const boxIds = new Set((boxes ?? []).map((b: Any) => b.user_id));
+  let owners = (profs ?? []).filter((p: Any) => boxIds.has(p.id) || toList.includes(String(p.email).toLowerCase())).map((p: Any) => p.id);
   if (!owners.length) owners = (staffRoles ?? []).filter((r: Any) => ["super_admin", "admin"].includes(r.role)).map((r: Any) => r.user_id);
   owners = [...new Set(owners)];
 

@@ -4,7 +4,7 @@ import { Download, FileDown, Wallet } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { Async, Badge, PageHeader, StatCard, Table, Tabs, ok, useAction, useFeedback, useQuery } from '../../components/ui'
 import { date, ghs, label } from '../../lib/format'
-import { exportCsv, exportPdf, receiptPdf, type Col } from '../../lib/export'
+import { exportCsv, exportPdf, invoicePdf, receiptPdf, type Col } from '../../lib/export'
 import type { Deposit, Invoice, LedgerEntry, Payment } from '../../lib/types'
 
 export default function ClientPayments() {
@@ -72,7 +72,7 @@ export default function ClientPayments() {
             {tab === 'invoices' && <Table rows={inv} cols={[
               { header: 'Invoice', cell: (i) => <b>{i.number}</b> }, { header: 'Issued', cell: (i) => date(i.issue_date) }, { header: 'Due', cell: (i) => date(i.due_date) },
               { header: 'Total', cell: (i) => ghs(i.total) }, { header: 'Paid', cell: (i) => ghs(i.amount_paid) }, { header: 'Balance', cell: (i) => ghs(Number(i.total) - Number(i.amount_paid)) }, { header: 'Status', cell: (i) => <Badge s={i.status} /> },
-              { header: '', cell: (i) => online && ['issued', 'partially_paid', 'overdue'].includes(i.status) && <button className="btn-primary !py-1 text-xs" disabled={busy} onClick={() => payOnline(i.id)}>Pay online</button> },
+              { header: '', cell: (i) => <span className="flex gap-1">{i.status !== 'draft' && <button className="btn-ghost !py-1 text-xs" onClick={() => invoicePdf({ number: i.number, client: name, issue: date(i.issue_date), due: date(i.due_date), status: i.status, currency: i.currency, items: i.line_items ?? [], subtotal: Number(i.subtotal), tax: Number(i.tax), total: Number(i.total), paid: Number(i.amount_paid), notes: i.notes })}><Download size={13} />PDF</button>}{online && ['issued', 'partially_paid', 'overdue'].includes(i.status) && <button className="btn-primary !py-1 text-xs" disabled={busy} onClick={() => payOnline(i.id)}>Pay online</button>}</span> },
             ]} />}
             {tab === 'payments' && <Table rows={pay} cols={[
               { header: 'Receipt', cell: (p) => <b>{p.receipt_number}</b> }, { header: 'Date', cell: (p) => date(p.paid_at) }, { header: 'Invoice', cell: (p) => p.invoices?.number ?? '—' },

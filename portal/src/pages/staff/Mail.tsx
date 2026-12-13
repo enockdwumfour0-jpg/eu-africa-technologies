@@ -15,6 +15,7 @@ export default function MailPage() {
   const { session } = useAuth(); const uid = session!.user.id
   const [folder, setFolder] = useState('inbox'); const [open, setOpen] = useState<Mail | null>(null); const [compose, setCompose] = useState<{ reply?: Mail; draft?: Mail } | null>(null)
   const q = useQuery(async () => ok(await supabase.from('email_messages').select('id, in_reply_to, thread_id, direction, folder, status, from_address, from_name, to_addresses, cc_addresses, subject, body_text, body_html, is_read, is_starred, error, created_at, sent_at, received_at').eq('folder', folder).order('created_at', { ascending: false }).limit(100)) as Mail[], [folder])
+  const mbox = useQuery(async () => { const r = await supabase.rpc('my_mailbox'); return (r.data as string | null) ?? null }, [])
   const unread = useQuery(async () => { const r = await supabase.from('email_messages').select('id', { count: 'exact', head: true }).eq('folder', 'inbox').eq('is_read', false); return r.count ?? 0 }, [])
   useEffect(() => {
     const ch = supabase.channel('mail-' + uid).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'email_messages', filter: `owner_id=eq.${uid}` }, () => { q.reload(); unread.reload() }).subscribe()
@@ -23,7 +24,7 @@ export default function MailPage() {
   const refresh = () => { q.reload(); unread.reload() }
   return (
     <>
-      <PageHeader title="Mail" sub="Your work email. Messages are sent from the company address and replies come back here." actions={<button className="btn-primary" onClick={() => setCompose({})}><Pencil size={16} />Compose</button>} />
+      <PageHeader title="Mail" sub={mbox.data ? `Your address: ${mbox.data}. Messages are sent from it and replies come back here.` : 'Your work email. Replies come back here.'} actions={<button className="btn-primary" onClick={() => setCompose({})}><Pencil size={16} />Compose</button>} />
       <div className="grid gap-4 md:grid-cols-[12rem_1fr]">
         <nav className="card flex gap-1 overflow-x-auto !p-2 md:flex-col">{FOLDERS.map(([id, l, Icon]) => <button key={id} onClick={() => { setFolder(id); setOpen(null) }} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${folder === id ? 'bg-brand-green/10 font-semibold text-brand-green' : 'hover:bg-gray-50'}`}><Icon size={15} />{l}{id === 'inbox' && !!unread.data && <span className="ml-auto rounded-full bg-brand-green px-1.5 text-xs text-white">{unread.data}</span>}</button>)}</nav>
         <section className="card !p-0">

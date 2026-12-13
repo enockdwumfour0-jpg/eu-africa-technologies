@@ -43,8 +43,10 @@ Deno.serve(async (req) => {
 
   const { data: p } = await sb.from("profiles").select("full_name,email,job_title").eq("id", u.user.id).maybeSingle();
   const name = String(p?.full_name ?? "EU-AFRIC").replace(/[<>"\r\n]/g, "").trim().slice(0, 60);
-  const addr = Deno.env.get("MAIL_FROM_ADDRESS") || "alerts@alerts.eatl.co.com";
-  const reply_to = Deno.env.get("MAIL_REPLY_TO") || p?.email || undefined;
+  // Each staff member sends from their own address on the verified domain; replies come back to it.
+  const { data: mb } = await ub.rpc("my_mailbox");
+  const addr = (typeof mb === "string" && EMAIL.test(mb)) ? mb : (Deno.env.get("MAIL_FROM_ADDRESS") || "alerts@alerts.eatl.co.com");
+  const reply_to = (typeof mb === "string" && EMAIL.test(mb)) ? mb : (Deno.env.get("MAIL_REPLY_TO") || p?.email || undefined);
   const text = String(m.body_text ?? "");
   const html = m.body_html ? String(m.body_html) : `<div style="font-family:Arial,Helvetica,sans-serif;color:#151515;white-space:pre-wrap">${esc(text)}</div>`;
   const footer = `\n\n--\n${p?.full_name ?? ""}${p?.job_title ? ", " + p.job_title : ""}\nEU-AFRIC Technologies Ltd`;

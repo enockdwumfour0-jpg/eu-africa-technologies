@@ -3,7 +3,7 @@ import { Ban, Banknote, Download, FileCheck2, Plus, Trash2, Undo2, Wallet } from
 import { supabase } from '../../lib/supabase'
 import { Async, Badge, Field, Modal, PageHeader, SearchBox, Select, StatCard, Table, Tabs, matches, ok, useAction, useFeedback, useQuery } from '../../components/ui'
 import { clean, date, ghs, label, num } from '../../lib/format'
-import { exportCsv, exportPdf, receiptPdf, type Col } from '../../lib/export'
+import { exportCsv, exportPdf, invoicePdf, receiptPdf, type Col } from '../../lib/export'
 import type { Client, Deposit, Invoice, LedgerEntry, Payment } from '../../lib/types'
 import { useAuth } from '../../auth/AuthContext'
 
@@ -82,6 +82,7 @@ function Invoices({ d, reload }: { d: D; reload: () => void }) {
       { header: 'Invoice', cell: (i) => <b>{i.number}</b> }, { header: 'Client', cell: (i) => cname(i.clients) }, { header: 'Due', cell: (i) => date(i.due_date) },
       { header: 'Total', cell: (i) => ghs(i.total) }, { header: 'Balance', cell: (i) => ghs(owed(i)) }, { header: 'Status', cell: (i) => <Badge s={i.status} /> },
       { header: 'Actions', cell: (i) => <div className="flex flex-wrap gap-1">
+        <button className="btn-ghost !px-2 !py-1 text-xs" aria-label={`Download invoice ${i.number}`} onClick={() => invoicePdf({ number: i.number, client: cname(i.clients), issue: date(i.issue_date), due: date(i.due_date), status: i.status, currency: i.currency, items: i.line_items ?? [], subtotal: Number(i.subtotal), tax: Number(i.tax), total: Number(i.total), paid: Number(i.amount_paid), notes: i.notes })}><Download size={13} />PDF</button>
         {i.status === 'draft' && <><button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => setForm(i)}>Edit</button>
           <button className="btn-primary !px-2 !py-1 text-xs" onClick={async () => { if (await confirm({ title: `Issue ${i.number}?`, text: 'The client is notified and the invoice is locked.', action: 'Issue' })) rpc('issue_invoice', { p_invoice: i.id }, 'Invoice issued') }}>Issue</button>
           <button className="p-1 text-gray-500 hover:text-red-600" aria-label="Delete draft" onClick={async () => { if (await confirm({ title: `Delete draft ${i.number}?`, action: 'Delete', danger: true })) run(async () => { ok(await supabase.from('invoices').delete().eq('id', i.id)) }, 'Draft deleted').then(reload) }}><Trash2 size={14} /></button></>}
