@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Copy, Download, Eye, EyeOff, Plus, Trash2, Upload } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { deleteAccount } from '../../lib/deleteAccount'
 import { useAuth } from '../../auth/AuthContext'
+import { callFn } from '../../lib/invoke'
 import { Async, Badge, EmptyState, Field, Modal, PageHeader, SearchBox, StatCard, Table, Tabs, matches, ok, useAction, useFeedback, useQuery } from '../../components/ui'
 import { ACCEPT, checkFile, openFile, upload } from '../../lib/files'
 import { bytes, clean, date, ghs, label, num } from '../../lib/format'
@@ -22,16 +23,18 @@ const balance = (agent: string, e: Entry[], p: Payout[]) => {
 const useCanEdit = () => { const { role } = useAuth(); return role === 'super_admin' || role === 'admin' }
 
 export default function AdminAgents() {
-  const nav = useNavigate(); const canEdit = useCanEdit(); const [s, setS] = useState(''); const [add, setAdd] = useState(false); const [tab, setTab] = useState('agents')
+  const nav = useNavigate(); const canEdit = useCanEdit(); const [s, setS] = useState(''); const [add, setAdd] = useState(false); const [sp] = useSearchParams(); const [tab, setTab] = useState(sp.get('tab') ?? 'agents')
   const q = useQuery(async () => {
     const [a, e, p, c] = await Promise.all([supabase.from('agents').select('*, profiles!inner(full_name, email, phone)').is('profiles.deleted_at', null).order('created_at', { ascending: false }),
       supabase.from('commission_entries').select('*'), supabase.from('commission_payouts').select('*'), supabase.from('clients').select('id, agent_id').not('agent_id', 'is', null)])
     return { a: ok(a) as unknown as AgentRow[], e: ok(e) as Entry[], p: ok(p) as Payout[], c: ok(c) as { id: string; agent_id: string }[] } }, [])
   return (<>
     <PageHeader title="Agents" sub="Agents and brokers, their commission rates and what they are owed." actions={canEdit && <button className="btn-primary" onClick={() => setAdd(true)}><Plus size={16} />New agent</button>} />
-    <Tabs value={tab} onChange={setTab} tabs={[{ id: 'agents', label: 'Agents' }, { id: 'tiers', label: 'Bonus tiers' }, { id: 'resources', label: 'Resources' }]} />
+    <Tabs value={tab} onChange={setTab} tabs={[{ id: 'agents', label: 'Agents' }, { id: 'leads', label: 'Leads' }, { id: 'tiers', label: 'Bonus tiers' }, { id: 'resources', label: 'Resources' }, { id: 'requests', label: 'Requests' }]} />
+    {tab === 'leads' && <AdminLeads canEdit={canEdit} />}
     {tab === 'tiers' && <Tiers canEdit={canEdit} />}
     {tab === 'resources' && <Resources canEdit={canEdit} />}
+    {tab === 'requests' && <ResourceRequests canEdit={canEdit} />}
     {tab === 'agents' && <><div className="mb-3"><SearchBox value={s} onChange={setS} placeholder="Search agents" /></div>
     <Async q={q} empty={(d) => d.a.length === 0 && <EmptyState title="No agents yet" text="Create an agent account. They get an email to set their password and a referral link." />}>{({ a, e, p, c }) => <Table rows={a.map((x) => ({ ...x, id: x.user_id })).filter((x) => matches(s, x.profiles?.full_name, x.profiles?.email, x.agency, x.code))} onRow={(x) => nav(`/admin/agents/${x.user_id}`)} cols={[
       { header: 'Agent', cell: (x) => <div><p className="font-semibold">{x.profiles?.full_name || '—'}</p><p className="text-xs text-gray-500">{typeLabel(x.agent_type)}{x.agency ? ` · ${x.agency}` : ''}</p></div> },
@@ -42,17 +45,20 @@ export default function AdminAgents() {
   </>)
 }
 
+import { IdentityFields, IdentityView } from '../../components/Identity'
+import { emptyIdentity, identityIssue, type Identity } from '../../lib/identity'
 function NewAgent({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ full_name: '', email: '', phone: '', agency: '', agent_type: 'real_estate_agent', default_rate: '5' }); const { run, busy } = useAction()
+  const [f, setF] = useState({ full_name: '', email: '', phone: '', agency: '', agent_type: 'real_estate_agent', default_rate: '5' }); const [idn, setIdn] = useState<Identity>(emptyIdentity); const { run, busy } = useAction()
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const submit = async (e: FormEvent) => { e.preventDefault()
-    const d = await run(async () => { const { data, error } = await supabase.functions.invoke('admin-create-agent', { body: { ...f, full_name: clean(f.full_name), email: f.email.trim(), phone: clean(f.phone), agency: clean(f.agency), default_rate: num(f.default_rate) } })
+    const d = await run(async () => { const bad = identityIssue(idn); if (bad) throw new Error(bad); const { data, error } = await supabase.functions.invoke('admin-create-agent', { body: { ...f, identity: idn, full_name: clean(f.full_name), email: f.email.trim(), phone: clean(f.phone), agency: clean(f.agency), default_rate: num(f.default_rate) } })
       if (error) { let m = error.message; try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) m = j.error } catch { /* ignore */ } throw new Error(m) }
       if (data?.error) throw new Error(data.error) }, 'Agent account created. A password-setup email was sent.'); if (d) onDone() }
   return <Modal title="Create agent account" onClose={onClose} small><form onSubmit={submit} className="space-y-4">
     <Field label="Full name"><input className="input" required maxLength={120} value={f.full_name} onChange={set('full_name')} /></Field>
     <div className="grid gap-4 sm:grid-cols-2"><Field label="Email"><input className="input" type="email" required value={f.email} onChange={set('email')} /></Field><Field label="Phone"><input className="input" maxLength={40} value={f.phone} onChange={set('phone')} /></Field></div>
     <div className="grid gap-4 sm:grid-cols-2"><Field label="Type"><select className="input" value={f.agent_type} onChange={set('agent_type')}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field><Field label="Agency / company"><input className="input" maxLength={160} value={f.agency} onChange={set('agency')} /></Field></div>
+    <p className="text-sm font-semibold text-gray-800">Identity details (required)</p><IdentityFields v={idn} set={setIdn} />
     <Field label="Standard commission rate (%)" hint="Applies to every payment unless a product rate is set later."><input className="input" type="number" min="0" max="100" step="0.01" required value={f.default_rate} onChange={set('default_rate')} /></Field>
     <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy}>Create</button></div></form></Modal>
 }
@@ -76,6 +82,7 @@ export function AgentDetail() {
           {canEdit && (a.status === 'active' ? <button className="btn-ghost" onClick={async () => { if (await confirm({ title: 'Suspend this agent?', text: 'They lose dashboard access. Commission already earned is kept.', action: 'Suspend', danger: true })) upd({ status: 'suspended' }, 'Agent suspended') }}>Suspend</button> : <button className="btn-primary" onClick={() => upd({ status: 'active' }, 'Agent activated')}>Activate</button>)}
           {canEdit && <button className="btn-ghost text-red-600" title="Delete agent" onClick={async () => { if (await confirm({ title: `Delete ${a.profiles?.full_name || 'this agent'}?`, text: (b.owed > 0 ? `They are still owed ${ghs(b.owed)} in commission; settle it first if needed. ` : '') + 'Their personal details are erased and they can no longer sign in. Commission records are kept without their name. Their clients stay with EU-AFRIC. This cannot be undone.', action: 'Delete agent', danger: true })) { const d = await run(async () => { await deleteAccount(a.user_id) }, 'Agent deleted'); if (d) nav('/admin/agents') } }}><Trash2 size={15} />Delete</button>}
           <button className="btn-primary" disabled={b.owed <= 0} onClick={() => setPay(true)}>Record payout</button></div>} />
+        <IdentityView userId={a.user_id} />
         <div className="mb-4 grid gap-3 sm:grid-cols-4"><StatCard label="Earned" value={ghs(b.earned)} tone="grey" /><StatCard label="Paid" value={ghs(b.paid)} /><StatCard label="Owed" value={ghs(b.owed)} tone="gold" /><StatCard label="Standard rate" value={a.default_rate + '%'} tone="grey" /></div>
         <p className="mb-3 text-sm text-gray-600">{a.profiles?.email}{a.profiles?.phone ? ` · ${a.profiles.phone}` : ''} · <Badge s={a.status} /> · Payout details: {a.payout_details || 'not provided yet'}</p>
         <button className="btn-ghost mb-3 !py-1 text-xs" onClick={() => navigator.clipboard.writeText(`${window.location.origin}/register?ref=${a.code}`).then(() => toast('Referral link copied'), () => toast('Could not copy', 'err'))}><Copy size={13} />Copy referral link</button>
@@ -162,4 +169,44 @@ function ResourceForm({ onClose, onDone }: { onClose: () => void; onDone: () => 
     <Field label="Description"><input className="input" maxLength={500} value={desc} onChange={(e) => setDesc(e.target.value)} /></Field>
     <Field label="File" hint="PDF, DOCX, XLSX, JPG or PNG, up to 20 MB."><input className="input" type="file" required accept={ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
     <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy || !file}>Upload</button></div></form></Modal>
+}
+
+type LeadRow = { id: string; agent_id: string; name: string; phone: string | null; email: string | null; interest: string | null; status: string; created_at: string; converted_client_id: string | null; agent: { full_name: string | null } | null }
+function AdminLeads({ canEdit }: { canEdit: boolean }) {
+  const nav = useNavigate(); const { run } = useAction(); const { confirm, toast } = useFeedback(); const [s, setS] = useState('')
+  const q = useQuery(async () => {
+    const [l, a] = await Promise.all([supabase.from('agent_leads').select('id, agent_id, name, phone, email, interest, status, created_at, converted_client_id').order('created_at', { ascending: false }).limit(300), supabase.from('agents').select('user_id, profiles(full_name)')])
+    const names = new Map((ok(a) as unknown as { user_id: string; profiles: { full_name: string | null } | null }[]).map((x) => [x.user_id, x.profiles?.full_name ?? null]))
+    return (ok(l) as Omit<LeadRow, 'agent'>[]).map((x) => ({ ...x, agent: { full_name: names.get(x.agent_id) ?? null } })) as LeadRow[] }, [])
+  const convert = async (l: LeadRow) => {
+    if (!l.email) return toast('This lead has no email. The agent needs to add one first.', 'err')
+    if (!(await confirm({ title: `Convert ${l.name} to a client?`, text: 'Creates an approved client account with the agent attached, and emails a password link.', action: 'Convert' }))) return
+    await run(async () => { await callFn('convert-lead', { lead_id: l.id }) }, `${l.name} is now a client`); q.reload() }
+  return (<><div className="mb-3"><SearchBox value={s} onChange={setS} placeholder="Search leads" /></div>
+    <Async q={q} empty={(d) => d.length === 0 && <EmptyState title="No leads yet" text="Leads your agents add appear here." />}>{(rows) => <Table rows={rows.filter((l) => matches(s, l.name, l.email, l.phone, l.agent?.full_name))} cols={[
+      { header: 'Lead', cell: (l) => <div><p className="font-semibold">{l.name}</p><p className="text-xs text-gray-500">{[l.phone, l.email].filter(Boolean).join(' · ')}</p></div> },
+      { header: 'Agent', cell: (l) => l.agent?.full_name || '—' }, { header: 'Interested in', cell: (l) => l.interest || '—' },
+      { header: 'Status', cell: (l) => l.converted_client_id ? <Badge s="converted" text="Client" /> : <Badge s={l.status} /> },
+      { header: '', cell: (l) => l.converted_client_id ? <button className="btn-ghost !px-2 !py-1 text-xs" onClick={() => nav('/admin/clients')}>View clients</button> : canEdit && l.status !== 'lost' ? <button className="btn-gold !px-2 !py-1 text-xs" onClick={() => convert(l)}>Convert to client</button> : null }]} />}</Async></>)
+}
+
+type ReqRow = { id: string; agent_id: string; title: string; details: string | null; status: string; response: string | null; created_at: string }
+function ResourceRequests({ canEdit }: { canEdit: boolean }) {
+  const q = useQuery(async () => {
+    const r = ok(await supabase.from('agent_resource_requests').select('*').order('created_at', { ascending: false }).limit(200)) as ReqRow[]
+    const ids = [...new Set(r.map((x) => x.agent_id))]
+    const p = ids.length ? ok(await supabase.from('profiles').select('id, full_name').in('id', ids)) as { id: string; full_name: string }[] : []
+    return { r, names: Object.fromEntries(p.map((x) => [x.id, x.full_name])) as Record<string, string> } }, [])
+  const [open, setOpen] = useState<ReqRow | null>(null); const [reply, setReply] = useState(''); const { run, busy } = useAction()
+  const answer = (st: 'fulfilled' | 'declined') => run(async () => { ok(await supabase.from('agent_resource_requests').update({ status: st, response: clean(reply) || null }).eq('id', open!.id)); setOpen(null); setReply(''); q.reload() }, st === 'fulfilled' ? 'Marked as done' : 'Declined')
+  return (<>
+    <p className="mb-3 text-sm text-gray-600">Things agents have asked for. Upload the file in Resources, then mark the request done and the agent is told.</p>
+    <Async q={q} empty={(d) => d.r.length === 0 && <EmptyState title="No requests from agents" />}>{({ r, names }) => <Table rows={r} onRow={(x) => { setOpen(x); setReply(x.response ?? '') }} cols={[
+      { header: 'Request', cell: (x) => <div><p className="font-semibold">{x.title}</p>{x.details && <p className="line-clamp-2 text-xs text-gray-500">{x.details}</p>}</div> },
+      { header: 'Agent', cell: (x) => names[x.agent_id] ?? '—' }, { header: 'Sent', cell: (x) => date(x.created_at) }, { header: 'Status', cell: (x) => <Badge s={x.status} /> }]} />}</Async>
+    {open && <Modal title={open.title} onClose={() => setOpen(null)} small><div className="space-y-3 text-sm">
+      <p className="text-gray-600">From {q.data?.names[open.agent_id] ?? 'an agent'} on {date(open.created_at)}</p>{open.details && <p className="whitespace-pre-wrap rounded-lg bg-brand-grey p-2.5">{open.details}</p>}
+      {canEdit ? <><Field label="Reply to the agent"><input className="input" maxLength={1000} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="e.g. Uploaded under Price lists" /></Field>
+        <div className="flex justify-end gap-2"><button className="btn-danger" disabled={busy} onClick={() => answer('declined')}>Decline</button><button className="btn-primary" disabled={busy} onClick={() => answer('fulfilled')}>Mark as done</button></div></> : <Badge s={open.status} />}</div></Modal>}
+  </>)
 }

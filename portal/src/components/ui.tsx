@@ -145,6 +145,11 @@ const STATUS_TONE: Record<string, string> = {
   active: 'green', approved: 'green', completed: 'green', paid: 'green', confirmed: 'green', converted: 'green', available: 'green', current: 'blue',
   pending: 'gold', submitted: 'gold', under_review: 'blue', planning: 'blue', issued: 'blue', partially_paid: 'gold', draft: 'grey', upcoming: 'grey', on_hold: 'gold', open: 'blue', in_progress: 'blue',
   rejected: 'red', suspended: 'red', overdue: 'red', void: 'grey', cancelled: 'grey', reversed: 'red', closed: 'grey', resolved: 'green',
+  // field operations, HR, workflows, AI, mail, meetings
+  assigned: 'gold', accepted: 'blue', reviewed: 'green', present: 'green', late: 'gold', absent: 'red', half_day: 'gold', on_leave: 'blue', holiday: 'grey',
+  queued: 'gold', running: 'blue', retrying: 'blue', succeeded: 'green', failed: 'red', skipped: 'grey', ignored: 'grey', ready: 'green', in_review: 'blue',
+  scheduled: 'blue', live: 'green', ended: 'grey', sent: 'green', delivered: 'green', received: 'blue', bounced: 'red', tentative: 'gold', declined: 'red',
+  fulfilled: 'green', ok: 'green', stopped: 'grey', low: 'grey', normal: 'blue', high: 'gold', urgent: 'red', inside: 'green', outside: 'red',
 }
 export const Badge = ({ s, text }: { s: string; text?: string }) => (
   <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONES[STATUS_TONE[s] ?? 'grey']}`}>{text ?? label(s)}</span>

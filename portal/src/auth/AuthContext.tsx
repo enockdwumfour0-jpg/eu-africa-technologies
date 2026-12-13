@@ -35,6 +35,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(false)
   }
 
+  // Keep role and status current: a role or access change made by an administrator reaches
+  // someone who is already signed in within ~30 seconds, or as soon as they return to the tab.
+  useEffect(() => {
+    if (!session) return
+    const uid = session.user.id
+    const check = async () => {
+      const [r, p] = await Promise.all([
+        supabase.from('user_roles').select('role').eq('user_id', uid).maybeSingle(),
+        supabase.from('profiles').select('status').eq('id', uid).maybeSingle(),
+      ])
+      if (r.error || p.error) return
+      setRole((cur) => ((r.data?.role as Role) ?? null) === cur ? cur : ((r.data?.role as Role) ?? null))
+      setStatus((cur) => ((p.data?.status as AccountStatus) ?? null) === cur ? cur : ((p.data?.status as AccountStatus) ?? null))
+    }
+    const t = setInterval(check, 30000)
+    const vis = () => { if (document.visibilityState === 'visible') check() }
+    document.addEventListener('visibilitychange', vis); window.addEventListener('focus', check)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', check) }
+  }, [session?.user.id])
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => load(data.session))
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => { load(s) })
